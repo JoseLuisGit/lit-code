@@ -6,20 +6,263 @@
 
 ## Table of Contents
 
+0. [Code-Level Architecture Diagrams](#0-code-level-architecture-diagrams)
+   - 0.1 [App Bootstrap & Execution Flow](#01-app-bootstrap--execution-flow)
+   - 0.2 [Module Wiring & Import Graph](#02-module-wiring--import-graph)
+   - 0.3 [Routing Architecture (vue-router)](#03-routing-architecture-vue-router)
+   - 0.4 [Reactive State Propagation Pattern](#04-reactive-state-propagation-pattern)
+   - 0.5 [Composable Pattern (Generic)](#05-composable-pattern-generic)
+   - 0.6 [Tool View Standard Layout](#06-tool-view-standard-layout)
 1. [Project Overview](#1-project-overview)
 2. [Global Architecture](#2-global-architecture)
    - 2.1 [Entry Point — `main.ts`](#21-entry-point--maints)
    - 2.2 [Root Component — `App.vue`](#22-root-component--appvue)
-   - 2.3 [Tool Registry — `registry.ts`](#23-tool-registry--registryts)
-   - 2.4 [Theme System — `use-theme.ts`](#24-theme-system--use-themets)
-   - 2.5 [Shared Components](#25-shared-components)
+   - 2.3 [Router — `router/index.ts`](#23-router--routerindex-ts)
+   - 2.4 [Tool Registry — `registry.ts`](#24-tool-registry--registryts)
+   - 2.5 [Theme System — `use-theme.ts`](#25-theme-system--use-themets)
+   - 2.6 [Shared Components](#26-shared-components)
 3. [JSON Viewer Tool](#3-json-viewer-tool)
-4. [Text Compare Tool](#4-text-compare-tool)
-5. [Base64 Tool](#5-base64-tool)
-6. [Color Palette Tool](#6-color-palette-tool)
-7. [Image Editor Tool](#7-image-editor-tool)
-8. [Type System Reference](#8-type-system-reference)
-9. [Build & Deployment](#9-build--deployment)
+4. [JSON to TypeScript Tool](#4-json-to-typescript-tool)
+5. [Text Compare Tool](#5-text-compare-tool)
+6. [Base64 Tool](#6-base64-tool)
+7. [Color Palette Tool](#7-color-palette-tool)
+8. [Image Editor Tool](#8-image-editor-tool)
+9. [Regex Tester Tool](#9-regex-tester-tool)
+10. [JWT Decoder Tool](#10-jwt-decoder-tool)
+11. [Type System Reference](#11-type-system-reference)
+12. [Build & Deployment](#12-build--deployment)
+
+---
+
+## 0. Code-Level Architecture Diagrams
+
+> High-level Mermaid diagrams that describe how the application works at the code level — execution flow, module wiring, reactive state propagation, and the composable pattern.
+
+### 0.1 App Bootstrap & Execution Flow
+
+The full sequence from page load to a fully interactive tool view:
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Browser
+    participant index.html
+    participant main.ts
+    participant Vue
+    participant App.vue
+    participant Router
+    participant View
+
+    Browser->>index.html: Load HTML + run <script type="module" src="/src/main.ts">
+    index.html->>main.ts: Execute ES module
+    main.ts->>main.ts: import './style.css' (Tailwind base + global vars)
+    main.ts->>Vue: createApp(App)
+    main.ts->>Vue: .use(router) (register vue-router plugin)
+    main.ts->>Vue: .mount('#app')
+    Vue->>App.vue: Render root component
+    App.vue->>App.vue: const { currentTheme } = useTheme()
+    Note over App.vue: getStoredTheme() reads localStorage<br/>or matchMedia('prefers-color-scheme: dark')
+    App.vue->>Router: <RouterView /> requests current route
+    Router->>Router: parse hash (#/json-viewer)
+    Router->>View: dynamic import('../views/XxxView.vue')
+    View-->>Browser: Rendered DOM
+    Browser->>Browser: <Transition name="view"> animates enter
+```
+
+**Diagram explanation:**
+
+- **Browser → index.html** — the user visits the app. The HTML shell contains `<div id="app">` and a `<script type="module" src="/src/main.ts">` tag.
+- **index.html → main.ts** — the browser fetches and executes the entry module. ES module imports are deferred, so the script runs after the DOM is parsed.
+- **main.ts → `import './style.css'`** — the very first import is a CSS side-effect: Vite processes Tailwind and injects it into `<head>` before any Vue code runs.
+- **main.ts → `createApp(App)`** — a new Vue application instance is created with `App.vue` as the root.
+- **main.ts → `.use(router)`** — the vue-router plugin is installed. This globally registers `<RouterView>` / `<RouterLink>` and wires up history listening.
+- **main.ts → `.mount('#app')`** — Vue commits the first render into `<div id="app">`. From this point, reactive updates flush through this root.
+- **Vue → App.vue (render)** — the root component's template is rendered: the gradient wrapper plus the `<RouterView>`.
+- **App.vue → `useTheme()`** — the setup function calls `useTheme()`; this is the first time the singleton `currentThemeName` ref is read.
+- **Note: `getStoredTheme()`** — the composable reads `localStorage` (or falls back to `prefers-color-scheme: dark`, then to `'light'`).
+- **App.vue → `<RouterView />` requests current route** — on first mount the URL has no hash; the catch-all redirects to `/`, and `HomeView` is loaded.
+- **Router → `parse hash`** — for subsequent visits like `#/json-viewer`, the router extracts the path.
+- **Router → `dynamic import('../views/XxxView.vue')`** — the route's lazy component is fetched; Vite returns a chunk.
+- **View → Browser: rendered DOM** — the view's template is rendered into the slot.
+- **Browser → `<Transition name="view">` animates enter** — on later navigations, the transition plays (200ms opacity + translateY) before the new view is shown.
+
+### 0.2 Module Wiring & Import Graph
+
+How every file in `src/` is connected at the module level:
+
+```mermaid
+graph LR
+    A[main.ts] --> B[App.vue]
+    A --> C[router/index.ts]
+    A --> D[style.css]
+    B --> E[composables/use-theme.ts]
+    C --> F[views/*View.vue]
+    F --> G[components/ToolHeader.vue]
+    F --> H[composables/use-*]
+    F --> I[utils/*.ts]
+    G --> J[components/ThemeSelector.vue]
+    H --> I
+    H --> K[types/*.ts]
+    I --> K
+    F --> L[tools/registry.ts]
+    L -.metadata.-> F
+```
+
+**Diagram explanation:**
+
+- **main.ts** (root) — the only entry module. It imports the global stylesheet, `App.vue`, and the router, then calls `createApp(App).use(router).mount('#app')`.
+- **App.vue** — the root component; its only direct dependency is `use-theme.ts` (everything else flows through `<RouterView>`).
+- **router/index.ts** — the route table; imports each `*View.vue` lazily (`() => import(...)`).
+- **style.css** — Tailwind base + custom global variables; imported as a side effect.
+- **views/\*View.vue** — one SFC per tool; mounted by the router on navigation. Also includes `HomeView.vue`.
+- **components/ToolHeader.vue** — the only shared component imported by every view.
+- **composables/use-\*** — each view instantiates its dedicated composable (`useJsonValidator`, `useTextDiff`, `useRegexTester`, etc.).
+- **utils/\*.ts** — pure functions called by both composables and views; no Vue dependencies.
+- **components/ThemeSelector.vue** — mounted by `ToolHeader`; closes over the same `useTheme` singleton.
+- **types/\*.ts** — shared type definitions; consumed by composables, utils, and sometimes views for prop types.
+- **tools/registry.ts (dotted)** — the metadata array consumed by `HomeView` to render the tool grid. It is not part of the runtime view hierarchy, hence the dotted edge.
+
+### 0.3 Routing Architecture (vue-router)
+
+The router uses `createWebHashHistory` so URLs look like `index.html#/json-viewer` — required for static deployment on GitHub Pages.
+
+```mermaid
+graph TB
+    A[Browser URL change] --> B[router/index.ts]
+    B --> C{Route matched?}
+    C -->|yes| D[Lazy import view component]
+    C -->|no / catch-all| E[Redirect to /]
+    D --> F[RouterView in App.vue]
+    F --> G[<Transition mode=out-in>]
+    G --> H[Component mounted]
+    H --> I[useTheme called]
+    I --> J[ToolHeader + Tool UI rendered]
+
+    K[User clicks tool card] --> L[router.push /tool-id]
+    L --> A
+```
+
+**Diagram explanation:**
+
+- **Browser URL change** — every navigation starts with a hash change (`hashchange` event), a `popstate`, or a programmatic call. The router listens for all of them.
+- **router/index.ts** — the single source of truth for routes. Each entry maps a `path` to a `name` and a lazy `component` import.
+- **Route matched? (decision)** — vue-router walks the `routes` array. The catch-all `/:pathMatch(.*)*` always matches as a fallback.
+- **yes → Lazy import view component** — the matched route's `() => import(...)` callback is invoked. Vite splits the view into its own JS chunk and fetches it on demand.
+- **no / catch-all → Redirect to `/`** — the wildcard route calls `redirect: '/'` to send the user home instead of showing a 404.
+- **RouterView in App.vue** — `<RouterView>` receives the resolved component via its default slot. It is wrapped in a `<Transition mode="out-in">` and a dynamic `<component :is="Component" :key="route.path" />`.
+- **`<Transition mode="out-in">`** — the leaving view finishes its leave animation before the entering view begins its enter animation.
+- **Component mounted** — the new view's `setup()` runs, the template renders, refs are bound.
+- **useTheme called** — the view (and its children) call `useTheme()` to access the theme. Since the ref is module-scope, the same theme is used everywhere.
+- **ToolHeader + Tool UI rendered** — the final output: a header with the back button and theme selector, plus the tool's own panels.
+- **User clicks tool card → router.push('/tool-id')** — the dotted bottom branch shows the user-facing entry point; the click calls `router.push`, which mutates the URL and re-triggers the flow from the top.
+
+### 0.4 Reactive State Propagation Pattern
+
+How changing a theme (or any shared state) propagates through the entire app:
+
+```mermaid
+flowchart LR
+    A[User picks theme in ThemeSelector] --> B[setTheme name]
+    B --> C[currentThemeName ref]
+    C --> D[localStorage.setItem]
+    C --> E[document.documentElement.classList add/remove 'dark']
+    C --> F[currentTheme computed]
+    F --> G[App.vue :class=currentTheme.colors.bgPrimary]
+    F --> H[ToolHeader :class=...]
+    F --> I[Any child :class=currentTheme.colors.*]
+    F --> J[useJsonHighlighter: syntaxColors]
+
+    K[Other component useTheme call] -.shares same.-> C
+```
+
+**Diagram explanation:**
+
+- **User picks theme in ThemeSelector** — the click on a theme option in the dropdown.
+- **setTheme(name)** — the only public method that mutates the theme state.
+- **currentThemeName ref** — the singleton ref. Every consumer reads from and writes to the same cell.
+- **localStorage.setItem** — a side effect: persists the choice so it survives reloads.
+- **document.documentElement.classList add/remove 'dark'** — a second side effect: toggles the `.dark` class on `<html>` to enable Tailwind's `dark:` variants.
+- **currentTheme computed** — a derived value that maps the name to the full `Theme` object (colors, shadows, syntax colours).
+- **App.vue `:class="currentTheme.colors.bgPrimary"`** — the root gradient is re-applied to the wrapper `<div>`.
+- **ToolHeader `:class=...`** — the header's text / icon colors update.
+- **Any child `:class="currentTheme.colors.*"`** — every component in the tree that binds a theme class re-renders with new colors.
+- **useJsonHighlighter: syntaxColors** — even non-Tailwind hex codes (used inside `v-html` for syntax highlighting) re-evaluate because they come from the same computed.
+- **Other component useTheme call (dotted)** — anywhere in the tree, `useTheme()` returns the *same* ref; the diagram uses a dotted edge to show that the call does not create a new cell, just exposes the existing one.
+
+The `ref` lives at module scope (outside the function), so every `useTheme()` call returns a view into the same reactive cell. This is the project's core state-sharing mechanism.
+
+### 0.5 Composable Pattern (Generic)
+
+Every `useXxx()` composable follows the same shape:
+
+```mermaid
+flowchart TB
+    A[Component setup] --> B[const state = useXxx]
+    B --> C[Module-scope refs / computed]
+    C --> D[Local refs input/state]
+    C --> E[computed derivations]
+    C --> F[methods: actions]
+    C --> G[watch: side effects]
+    B --> H[Return object: { refs, computed, methods }]
+    H --> I[Template bindings]
+    H --> J[Event handlers]
+
+    K[Pure utility] --> L[utils/*.ts]
+    L -.called by.-> F
+```
+
+**Diagram explanation:**
+
+- **Component setup → `const state = useXxx()`** — the lifecycle starts when a component's `<script setup>` calls the composable factory.
+- **Module-scope refs / computed** — some composables (only `use-theme.ts`) keep refs at module scope so all consumers share the same state. Other composables create per-call refs.
+- **Local refs (input/state)** — the composable declares its own `ref` for each piece of state it owns (input text, selections, results).
+- **computed derivations** — derived values like `isValid`, `hasContent`, `matchCount`, `palettes` are exposed as `computed` so they auto-update and can be memoised.
+- **methods: actions** — plain functions that mutate state or trigger work; these are the public API of the composable.
+- **watch: side effects** — `watch()` is used for cross-cutting side effects (auto-clear on mode change, re-parse on text change, scroll sync).
+- **Return object: `{ refs, computed, methods }`** — the composable always returns a typed object so the consumer can destructure.
+- **Template bindings** — the template uses the refs / computed as reactive expressions (`v-model`, `v-if`, `:class`).
+- **Event handlers** — `@click`, `@input`, etc. call the methods directly.
+- **Pure utility → utils/*.ts (called by methods)** — heavy or algorithmic work lives in pure functions outside the composable so it can be unit-tested without Vue.
+
+Characteristics across the codebase:
+- All state is **local to the composable instance** (unless explicitly module-scope, like the theme).
+- Heavy work is delegated to `utils/*.ts` (pure, framework-free).
+- Composables return a **typed object** with `Ref`, `ComputedRef`, and function values.
+- `watch()` is used for side effects (auto-clear, re-parse, scroll sync).
+
+### 0.6 Tool View Standard Layout
+
+Every tool view follows the same structural template:
+
+```mermaid
+graph TD
+    A[ToolXxxView.vue] --> B[<ToolHeader toolName=... />]
+    A --> C[useXxx composable]
+    A --> D[Tool-specific UI]
+    A --> E[Tool-specific output]
+    B --> F[<ThemeSelector />]
+    C --> G[utils/*.ts]
+    C --> H[types/*.ts]
+    D --> G
+    E --> G
+
+    style B fill:#e1f5e1
+    style C fill:#fff4e1
+    style G fill:#e1e9f5
+```
+
+**Diagram explanation:**
+
+- **ToolXxxView.vue** (center) — the conventional root for any tool. Every tool follows the same component shape; only the body changes.
+- **`<ToolHeader toolName=... />`** (green) — the shared header is mounted at the top of every view; receives `toolName` and an optional `toolDescription`.
+- **`<ThemeSelector />`** — mounted inside `ToolHeader` (not the view). The theme dropdown is the same for every tool.
+- **useXxx composable** (orange) — each tool has exactly one dedicated composable that owns its state and exposes its methods. The view never holds tool-specific state of its own.
+- **Tool-specific UI** — the input controls (textareas, file pickers, canvases, etc.) specific to the tool. They bind to refs exposed by the composable.
+- **Tool-specific output** — the result / preview area. Also driven by the composable.
+- **utils/*.ts** (blue) — pure utility functions (e.g. `regex-engine.ts`, `text-diff.ts`, `color-utils.ts`) that the composable calls. They are framework-free and easily testable.
+- **types/*.ts** — TypeScript type definitions shared between the composable, the utility, and the view template.
+
+`ToolHeader` is the only shared component used by every tool — it renders the back button (which calls `router.back()`) and mounts the global `ThemeSelector`.
 
 ---
 
@@ -43,8 +286,11 @@
 ```
 src/
 ├── main.ts                          # Vue bootstrap
-├── App.vue                          # Root — manual SPA router
+├── App.vue                          # Root — <RouterView> + theme
 ├── style.css                        # Global styles + Tailwind overrides
+│
+├── router/
+│   └── index.ts                     # vue-router config (hash history)
 │
 ├── tools/
 │   └── registry.ts                  # Tool metadata definitions
@@ -52,10 +298,13 @@ src/
 ├── views/                           # One view component per tool
 │   ├── HomeView.vue
 │   ├── JsonViewerView.vue
+│   ├── JsonToTsView.vue
 │   ├── TextCompareView.vue
 │   ├── Base64View.vue
 │   ├── ColorPaletteView.vue
-│   └── ImageEditorView.vue
+│   ├── ImageEditorView.vue
+│   ├── RegexTesterView.vue
+│   └── JwtDecoderView.vue
 │
 ├── components/                      # Shared + tool-specific UI components
 │   ├── ToolHeader.vue
@@ -70,20 +319,34 @@ src/
 │   ├── use-json-validator.ts
 │   ├── use-json-highlighter.ts
 │   ├── use-json-node.ts
+│   ├── use-json-to-ts.ts
 │   ├── use-text-diff.ts
 │   ├── use-base64.ts
 │   ├── use-color-palette.ts
-│   └── use-image-editor.ts
+│   ├── use-image-editor.ts
+│   ├── use-regex-tester.ts
+│   └── use-jwt.ts
 │
 ├── utils/                           # Pure utility functions
 │   ├── text-diff.ts
 │   ├── base64.ts
 │   ├── color-utils.ts
-│   └── image-editor.ts
+│   ├── image-editor.ts
+│   ├── regex-engine.ts
+│   ├── regex-snippets.ts
+│   ├── regex-examples.ts
+│   ├── jwt.ts
+│   ├── jwt-examples.ts
+│   ├── ts-schema-infer.ts
+│   ├── ts-schema-render.ts
+│   └── json-to-ts-examples.ts
 │
 └── types/                           # TypeScript type definitions
     ├── json.ts
-    └── image-editor.ts
+    ├── image-editor.ts
+    ├── regex.ts
+    ├── jwt.ts
+    └── json-to-ts.ts
 ```
 
 ### Active Tools
@@ -91,11 +354,13 @@ src/
 | Tool | ID | Description |
 |------|----|-------------|
 | JSON Viewer | `json-viewer` | Parse, format, and tree-view JSON |
+| JSON to TypeScript | `json-to-typescript` | Generate TypeScript interfaces from JSON with enum/format detection |
 | Text Compare | `text-compare` | LCS-based side-by-side diff with char-level highlighting |
 | Base64 | `base64` | Encode/decode text and binary files |
 | Color Palette | `color-palette` | HEX/RGB/HSL conversion with 6 color-harmony generators |
 | Image Editor | `image-editor` | Canvas-based crop, flip, rotate with action pipeline |
-| Regex Tester | `regex-tester` | *(coming-soon — no implementation yet)* |
+| Regex Tester | `regex-tester` | Test regex with live match highlighting and code snippet generation |
+| JWT Decoder | `jwt-decoder` | Decode and inspect JSON Web Tokens with expiry status |
 
 ---
 
@@ -111,17 +376,53 @@ src/main.ts
 import { createApp } from 'vue'
 import './style.css'
 import App from './App.vue'
+import { router } from './router'
 
-createApp(App).mount('#app')
+createApp(App).use(router).mount('#app')
 ```
 
-Three operations happen in strict order:
+Four operations happen in strict order:
 
-1. **`createApp(App)`** — instantiates the Vue 3 application with `App.vue` as the root component tree.
-2. **`'./style.css'` import** — injects the global stylesheet before mount, ensuring Tailwind base/components/utilities and custom CSS variables are available before first render.
-3. **`.mount('#app')`** — attaches the virtual DOM to the `<div id="app">` in `index.html`.
+1. **`import './style.css'`** — injects the global stylesheet before app creation, ensuring Tailwind base/components/utilities and custom CSS variables are available before first render.
+2. **`createApp(App)`** — instantiates the Vue 3 application with `App.vue` as the root component tree.
+3. **`.use(router)`** — registers the `vue-router` plugin defined in `src/router/index.ts`. This installs `<RouterLink>` and `<RouterView>` globally.
+4. **`.mount('#app')`** — attaches the virtual DOM to the `<div id="app">` in `index.html`.
 
-No plugin registration (no router, no Pinia) occurs here — state is local and routing is manual.
+No Pinia or other state-management plugin is registered — state is local to composables (with the theme being the only module-scope singleton).
+
+#### Bootstrap Diagram
+
+```mermaid
+flowchart TB
+    A[Browser parses index.html] --> B[Loads /src/main.ts ESM]
+    B --> C[import './style.css']
+    C --> D[Tailwind + global vars injected]
+    B --> E[import App from App.vue]
+    B --> F[import router from router/index.ts]
+    E --> G[createApp App]
+    F --> G
+    G --> H[.use router]
+    H --> I[.mount #app]
+    I --> J[App.vue setup runs]
+    J --> K[useTheme initialized]
+    K --> L[RouterView renders current route]
+    L --> M[Tool view mounted]
+```
+
+**Diagram explanation:**
+
+- **Browser parses index.html** — Vite serves the HTML shell; the `<script type="module" src="/src/main.ts">` tag is discovered.
+- **Loads /src/main.ts ESM** — the browser fetches the entry module via HTTP and executes it as an ES module (deferred by default).
+- **import './style.css' → Tailwind + global vars injected** — the CSS import is a side-effect: Tailwind base / components / utilities are processed by Vite and injected into the document `<head>` before any Vue code runs.
+- **import App from App.vue** — the SFC is loaded; the `<script setup>` block has not run yet, only the module is registered.
+- **import router from router/index.ts** — the router module is loaded; this evaluates the `routes` array (which contains lazy `import()` calls, but those are not triggered yet).
+- **createApp(App)** — the Vue application instance is created with `App.vue` as the root.
+- **.use(router)** — the vue-router plugin is installed. This globally registers `<RouterLink>` and `<RouterView>` and starts listening for `popstate` / `hashchange`.
+- **.mount('#app')** — Vue renders into the `<div id="app">` element. From this point on, reactive updates flush through this root.
+- **App.vue setup runs** — `App.vue`'s `<script setup>` executes: `const { currentTheme } = useTheme()`.
+- **useTheme initialized** — the theme composable reads the stored theme and exposes reactive refs to the template.
+- **RouterView renders current route** — on first mount, the URL hash is empty so vue-router resolves to the catch-all, which redirects to `/`, and `HomeView` is rendered.
+- **Tool view mounted** — subsequent `router.push` calls mount / unmount tool views inside `<RouterView>`.
 
 ---
 
@@ -131,47 +432,81 @@ No plugin registration (no router, no Pinia) occurs here — state is local and 
 src/App.vue
 ```
 
-**Routing strategy:** The app has no Vue Router. Navigation is managed by a single `ref<string | null>` that acts as the active tool ID.
+**Routing strategy:** The app uses **vue-router 4** with `createWebHashHistory`. The URL `#/json-viewer` is parsed by the router; the matching lazy-loaded view is rendered inside `<RouterView>`. No manual route state is kept in `App.vue`.
 
-#### Reactive State
-
-```typescript
-const currentToolId = ref<string | null>(null)
-```
-
-`null` renders the home page; any tool ID renders the matching view.
-
-#### Navigation Functions
+#### Script Setup
 
 ```typescript
-function selectTool(toolId: string): void {
-  currentToolId.value = toolId
-}
+import { RouterView } from 'vue-router'
+import { useTheme } from './composables/use-theme'
 
-function goHome(): void {
-  currentToolId.value = null
-}
+const { currentTheme } = useTheme()
 ```
 
-`selectTool` is passed down as `@select-tool` to `HomeView`. Every tool view emits `@back`, which calls `goHome()`.
+`App.vue` only depends on the theme composable — the router is accessed via the global `<RouterView>` component, not via `useRoute()`.
 
-#### View Transition
+#### Template & Transition
 
 ```vue
-<Transition name="view" mode="out-in">
-  <HomeView v-if="currentToolId === null" key="home" @select-tool="selectTool" />
-  <JsonViewerView v-else-if="currentToolId === 'json-viewer'" key="json-viewer" @back="goHome" />
-  <!-- ... other tools ... -->
-</Transition>
+<div
+  class="min-h-screen w-full bg-gradient-to-br p-4 md:p-6 lg:p-8 transition-colors duration-300"
+  :class="currentTheme.colors.bgPrimary"
+>
+  <RouterView v-slot="{ Component, route }">
+    <Transition name="view" mode="out-in">
+      <component :is="Component" :key="route.path" />
+    </Transition>
+  </RouterView>
+</div>
 ```
 
-- `mode="out-in"` ensures the leaving component completes its exit animation before the entering component starts.
-- Each view has an explicit `key` so Vue treats them as distinct elements, triggering the transition on every tool switch.
+- `v-slot="{ Component, route }"` exposes the resolved component and current route.
+- `:key="route.path"` makes Vue treat each route as a distinct element, triggering the `<Transition>` on every navigation.
+- `mode="out-in"` ensures the leaving view completes its exit animation before the entering view starts.
+
+#### Navigation Flow
+
+```mermaid
+sequenceDiagram
+    participant User
+    participant Card as Tool Card
+    participant Home as HomeView
+    participant Router
+    participant App as App.vue
+    participant View as ToolXxxView
+    participant Header as ToolHeader
+
+    User->>Card: Click tool
+    Card->>Home: handleCardClick(tool)
+    Home->>Router: router.push('/tool-id')
+    Router->>Router: history.pushState + emit change
+    Router->>App: route.path updates
+    App->>App: <component :key> changes
+    App->>View: unmount old, mount new (out-in)
+    View->>Header: render <ToolHeader>
+    Header->>View: back button → router.back()
+    Header->>User: ThemeSelector dropdown
+    Note over App,View: <Transition name="view"><br/>opacity + translateY<br/>(200ms enter, 200ms leave)
+```
+
+**Diagram explanation:**
+
+- **User → Tool Card (click)** — the entry point: the user clicks a tool card on the home page. Inactive (`coming-soon`) cards have no click handler.
+- **Tool Card → HomeView (handleCardClick)** — the click event is handled by `handleCardClick(tool)` in `HomeView.vue`, which guards with `if (tool.status !== 'active') return`.
+- **HomeView → Router (router.push)** — programmatic navigation: `router.push(\`/${tool.id}\`)` mutates the route.
+- **Router → history.pushState + emit change** — vue-router pushes the new URL into the browser history and emits a route change event.
+- **Router → App.vue (route.path updates)** — the reactive `route` object in `App.vue`'s slot scope updates.
+- **App.vue → `<component :key>` changes** — the `:key="route.path"` binding forces Vue to treat the new view as a distinct element.
+- **App.vue → ToolXxxView (unmount old, mount new)** — the previous view is unmounted (its leave transition plays), then the new view is mounted (its enter transition plays). `mode="out-in"` serialises them.
+- **ToolXxxView → ToolHeader (render)** — every tool view mounts a `<ToolHeader>` with its own `toolName` and optional `toolDescription`.
+- **ToolHeader → back button → router.back()** — the header's back arrow calls `router.back()`, which pops one entry from the history stack.
+- **ToolHeader → ThemeSelector dropdown** — the right side of the header mounts `<ThemeSelector>`, which lets the user change the active theme.
 
 #### CSS Transition Classes
 
 ```css
-.view-enter-active, .view-leave-active {
+.view-enter-active,
+.view-leave-active {
   transition: opacity 0.2s ease, transform 0.2s ease;
 }
 .view-enter-from {
@@ -195,11 +530,105 @@ The result is a vertical slide with fade — the leaving view slides up and fade
 >
 ```
 
-The outermost element binds `bgPrimary` from the current theme. Because `bgPrimary` contains gradient utility classes (e.g. `from-slate-50 via-primary-50/30 to-slate-100`), the background changes globally whenever the theme changes.
+The outermost element binds `bgPrimary` from the current theme. Because `bgPrimary` contains gradient utility classes (e.g. `from-slate-50 via-primary-50/30 to-slate-100`), the background changes globally whenever the theme changes. The `transition-colors duration-300` class animates the color change.
 
 ---
 
-### 2.3 Tool Registry — `registry.ts`
+### 2.3 Router — `router/index.ts`
+
+```
+src/router/index.ts
+```
+
+```typescript
+import { createRouter, createWebHashHistory, type RouteRecordRaw } from 'vue-router'
+
+const routes: RouteRecordRaw[] = [
+  { path: '/',                     name: 'home',              component: () => import('../views/HomeView.vue') },
+  { path: '/json-viewer',          name: 'json-viewer',       component: () => import('../views/JsonViewerView.vue') },
+  { path: '/text-compare',         name: 'text-compare',      component: () => import('../views/TextCompareView.vue') },
+  { path: '/base64',               name: 'base64',            component: () => import('../views/Base64View.vue') },
+  { path: '/image-editor',         name: 'image-editor',      component: () => import('../views/ImageEditorView.vue') },
+  { path: '/color-palette',        name: 'color-palette',     component: () => import('../views/ColorPaletteView.vue') },
+  { path: '/regex-tester',         name: 'regex-tester',      component: () => import('../views/RegexTesterView.vue') },
+  { path: '/jwt-decoder',          name: 'jwt-decoder',       component: () => import('../views/JwtDecoderView.vue') },
+  { path: '/json-to-typescript',   name: 'json-to-typescript', component: () => import('../views/JsonToTsView.vue') },
+  { path: '/:pathMatch(.*)*',      redirect: '/' },
+]
+
+export const router = createRouter({
+  history: createWebHashHistory(import.meta.env.BASE_URL),
+  routes,
+  scrollBehavior: () => ({ top: 0 }),
+})
+```
+
+#### Key Design Decisions
+
+| Decision | Reason |
+|----------|--------|
+| `createWebHashHistory` | Works on static hosts (GitHub Pages) without server-side rewrites — URLs are `index.html#/path` |
+| `() => import(...)` | Every view is **lazy-loaded** — only fetched when its route is visited, keeping the initial bundle small |
+| `/:pathMatch(.*)*` catch-all | Unknown URLs redirect to home rather than 404 |
+| `scrollBehavior: () => ({ top: 0 })` | Every navigation scrolls to top, regardless of previous scroll position |
+
+#### Route Resolution Sequence
+
+```mermaid
+sequenceDiagram
+    participant Browser
+    participant Hash as location.hash
+    participant Router
+    participant Loader as Dynamic Import
+    participant App as App.vue
+    participant View as Target View
+
+    Browser->>Hash: Change to #/regex-tester
+    Router->>Router: parse hash → '/regex-tester'
+    Router->>Router: match against routes
+    Router->>Loader: import('../views/RegexTesterView.vue')
+    Loader-->>Router: Vue component module
+    Router->>App: route.path = '/regex-tester'
+    App->>View: <component :is="X" :key="route.path" />
+    View->>View: setup() runs, composables init
+    View-->>Browser: rendered DOM
+    Browser->>Browser: <Transition name="view"> animates
+```
+
+**Diagram explanation:**
+
+- **Browser → location.hash** — the user navigates by changing the hash (e.g. clicks a tool card, presses back, or types a URL). The router listens for `hashchange`.
+- **Router → parse hash → `/regex-tester`** — vue-router strips the leading `#` and parses the path component.
+- **Router → match against routes** — the path is matched against the `routes` array; catch-all (`/:pathMatch(.*)*`) handles unknowns.
+- **Router → Dynamic Import** — the matching route has a `() => import('../views/XxxView.vue')` lazy component. On first visit, Vite splits this into a separate JS chunk and fetches it.
+- **Loader → Router** — the chunk resolves to a Vue SFC module.
+- **Router → App.vue** — the `route` reactive object updates: `route.path`, `route.name`, etc.
+- **App.vue → `<component :is="Component" :key="route.path">`** — the slot prop exposes the resolved component; the `:key` makes each route a distinct element so the transition fires.
+- **View → setup() runs, composables init** — the new view component is mounted; its `useXxx()` composables create their local refs and start watching / computing.
+- **View → Browser** — the rendered DOM is committed; the leaving view (if any) is unmounted after its leave transition completes (`mode="out-in"`).
+- **Browser → `<Transition name="view">` animates** — the 200ms opacity + translateY animation plays.
+
+#### Navigation From a Component
+
+```typescript
+import { useRouter } from 'vue-router'
+const router = useRouter()
+
+function goToTool(id: string) {
+  router.push(`/${id}`)
+}
+```
+
+`useRouter()` is the standard vue-router 4 hook. `router.push` and `router.replace` mutate the hash, which triggers the resolution sequence above.
+
+#### Programmatic vs. Declarative
+
+- **Programmatic** (used in `HomeView.vue`): `router.push(\`/${tool.id}\`)` on tool card click.
+- **Declarative**: `<RouterLink to="/json-viewer">` could be used in any view for in-app links, but the project currently uses programmatic navigation throughout.
+
+---
+
+### 2.4 Tool Registry — `registry.ts`
 
 ```
 src/tools/registry.ts
@@ -241,13 +670,61 @@ Linear search by `id`. Used to look up metadata from an ID string.
 
 ---
 
-### 2.4 Theme System — `use-theme.ts`
+### 2.5 Theme System — `use-theme.ts`
 
 ```
 src/composables/use-theme.ts
 ```
 
 The most shared composable in the project. Every component that needs color information consumes it.
+
+#### Theme Resolution at Code Level
+
+```mermaid
+flowchart TB
+    A[Module loads] --> B[const currentThemeName = ref getStoredTheme]
+    B --> C{getStoredTheme}
+    C -->|localStorage has key| D[stored theme name]
+    C -->|no stored| E{window.matchMedia prefers-color-scheme dark}
+    E -->|matches| F['dark']
+    E -->|no match| G['light' default]
+
+    H[useTheme call from any component] --> I[Return object from same ref]
+    I --> J[currentTheme = computed name]
+    I --> K[currentThemeName raw ref]
+    I --> L[setTheme name]
+    I --> M[cycleTheme]
+
+    L --> N[currentThemeName.value = name]
+    N --> O[localStorage.setItem]
+    N --> P{is dark or midnight?}
+    P -->|yes| Q[html.classList.add 'dark']
+    P -->|no| R[html.classList.remove 'dark']
+    N --> S[All currentTheme computed re-evaluate]
+    S --> T[All components using useTheme re-render]
+```
+
+**Diagram explanation (initialization branch — top):**
+
+- **Module loads** — the first time `use-theme.ts` is imported, the module body executes exactly once.
+- **const currentThemeName = ref(getStoredTheme())** — the singleton ref is created with an initial value computed from the priority chain.
+- **getStoredTheme decision** — three branches in order: (1) `localStorage`, (2) `prefers-color-scheme: dark` media query, (3) `'light'` fallback. First match wins.
+
+**Diagram explanation (consumer branch — middle):**
+
+- **useTheme call from any component** — every `useTheme()` invocation runs the same function but does not create a new ref; it returns a view over the singleton.
+- **Return object** — `{ currentTheme, currentThemeName, allThemes, setTheme, cycleTheme }`.
+- **currentTheme = computed(name)** — a computed that maps the name to the full `Theme` object (with `colors`, `name`, etc.).
+- **currentThemeName raw ref** — the singleton itself, exposed for reads.
+- **setTheme / cycleTheme** — the only mutation entry points.
+
+**Diagram explanation (mutation branch — bottom):**
+
+- **currentThemeName.value = name** — assigning the ref is the single mutation that triggers every downstream effect.
+- **localStorage.setItem** — the chosen theme is persisted so it survives reloads.
+- **is dark or midnight? → toggle `<html class="dark">`** — enables Tailwind's `dark:` variant for any utility that uses it.
+- **All `currentTheme` computed re-evaluate** — every consumer of the computed sees a new value.
+- **All components using useTheme re-render** — Vue's reactivity flushes the DOM updates; this is why a single `setTheme` call updates buttons, panels, syntax colours, and the background gradient at once.
 
 #### `ThemeName` Union
 
@@ -387,7 +864,7 @@ Wraps around using modulo arithmetic over the ordered keys of the `themes` recor
 
 ---
 
-### 2.5 Shared Components
+### 2.6 Shared Components
 
 #### `ToolHeader.vue`
 
@@ -456,31 +933,53 @@ Durations: 200ms enter, 150ms leave — asymmetric for a snappier close feel.
 
 ### Component Hierarchy
 
+```mermaid
+graph TD
+    A[JsonViewerView] --> B[ToolHeader]
+    A --> C[JsonInput]
+    A --> D[JsonViewer]
+    C --> E[useJsonValidator]
+    C --> F[useJsonHighlighter]
+    D --> G[JsonNode recursive]
+    G --> H[useJsonNode]
 ```
-JsonViewerView.vue
-├── ToolHeader.vue
-├── JsonInput.vue
-│   ├── useJsonValidator()
-│   └── useJsonHighlighter()
-└── JsonViewer.vue
-    └── JsonNode.vue (recursive)
-        └── useJsonNode()
-```
+
+**Diagram explanation:**
+
+- **JsonViewerView** — the root view for this tool; a two-panel layout (input on the left, tree on the right). It owns one instance of `useJsonValidator` and passes the resulting refs into both children.
+- **ToolHeader** — shared header (back button + theme selector).
+- **JsonInput** — the left panel: a textarea overlaid with highlighted HTML plus Format / Compact / Clear buttons.
+- **useJsonValidator** — owns `jsonText`, `errorMessage`, `parsedData`, and the `formatJson` / `compactJson` / `clearJson` methods.
+- **useJsonHighlighter** — a second composable inside the same input component; it produces the syntax-coloured HTML used as a backdrop to the textarea.
+- **JsonViewer** — the right panel; receives `parsedData` and renders either an empty / error state or the recursive tree.
+- **JsonNode (recursive)** — the only recursive component in the project; mounts itself for every nested object or array. Each instance calls `useJsonNode(getData, depth, initialExpandDepth)`.
+- **useJsonNode** — per-node composable that owns the local `isExpanded` ref, computes the `dataType`, and unifies object / array entries into a single `JsonNodeEntry[]` shape.
 
 ### Data Flow
 
+```mermaid
+flowchart LR
+    A[User types JSON text] --> B[jsonText ref]
+    B --> C[watch trigger]
+    C --> D[JSON.parse]
+    D -->|valid| E[parsedData]
+    D -->|invalid| F[errorMessage]
+    B --> G[useJsonHighlighter]
+    G --> H[highlightedHtml]
+    E --> I[JsonViewer]
+    I --> J[JsonNode tree]
 ```
-User types JSON text
-        │
-        ▼
-  jsonText (ref in useJsonValidator)
-        │
-        ├── watch(jsonText) → JSON.parse() → parsedData / errorMessage
-        │
-        ├── useJsonHighlighter → tokenize() → highlightedHtml (for input overlay)
-        │
-        └── parsedData → JsonViewer renders JsonNode tree
-```
+
+**Diagram explanation:**
+
+- **User types JSON text** — the source of truth: the textarea bound to the `jsonText` ref inside `useJsonValidator`.
+- **jsonText ref** — a `Ref<string>`; every keystroke updates it.
+- **watch trigger** — `useJsonValidator` registers a `watch(jsonText, validateAndParse, { immediate: true })` so any change runs the validation pipeline.
+- **JSON.parse** — the validation function wraps `JSON.parse` in a try / catch.
+- **valid → parsedData** — the typed `JsonValue` is stored; downstream `computed` flags (`isValid`, `hasError`, `hasContent`) re-evaluate.
+- **invalid → errorMessage** — the native `JSON.parse` error string is stored verbatim and shown in red under the input.
+- **jsonText → useJsonHighlighter → highlightedHtml** — a separate path runs in parallel: `useJsonHighlighter` tokenises the same text and returns a `<span>`-wrapped HTML string rendered via `v-html` behind the textarea.
+- **parsedData → JsonViewer → JsonNode tree** — on the right panel, `JsonViewer` recursively mounts `JsonNode` components, one per value in the parsed structure.
 
 ---
 
@@ -684,41 +1183,251 @@ Renders the collapsed preview (e.g. `Array[3]`, `Object{5}`).
 
 ---
 
-## 4. Text Compare Tool
+## 4. JSON to TypeScript Tool
 
 ### Component Hierarchy
 
+```mermaid
+graph TD
+    A[JsonToTsView] --> B[ToolHeader]
+    A --> C[JsonInput]
+    A --> D[Options Panel]
+    A --> E[Output Panel]
+    C --> F[useJsonValidator]
+    F --> G[useJsonToTs]
+    G --> H[inferSchema]
+    H --> I[renderTypeScript]
 ```
-TextCompareView.vue
-├── ToolHeader.vue
-├── DiffOutputPanel.vue  (left — originalText lines)
-└── DiffOutputPanel.vue  (right — modifiedText lines)
-```
+
+**Diagram explanation:**
+
+- **JsonToTsView** — the root view; orchestrates the input, options, and output panels and wires their state through `useJsonToTs()`.
+- **ToolHeader** — shared header (back button + theme selector).
+- **JsonInput** — the same component reused from the JSON Viewer tool; provides a textarea with format and example-load buttons.
+- **Options Panel** — five controls bound to the `JsonToTsOptions` reactive object: `rootName`, `style` (interface / type), `detectEnums`, `detectFormats`, `emitComments`.
+- **Output Panel** — a read-only code block rendered with `v-html`; shows the generated TypeScript and offers a Copy button.
+- **useJsonValidator** — consumed by the input panel; watches the text and emits `parsedData` / `errorMessage` / `isValid`.
+- **useJsonToTs** — the dedicated composable; it composes `useJsonValidator`, holds the options, and exposes the `output` computed.
+- **inferSchema → renderTypeScript** — two pure utilities that the composable calls inside a `computed`; together they turn the parsed JSON into a formatted TypeScript string.
 
 ### Data Flow
 
+```mermaid
+flowchart LR
+    A[JSON Input] --> B[useJsonValidator]
+    B -->|valid JSON| C[parsedData]
+    C --> D[inferSchema]
+    D --> E[SchemaNode tree]
+    E --> F[renderTypeScript]
+    F --> G[TypeScript output]
+    B -->|invalid| H[error display]
 ```
-User types in textarea (original / modified)
-        │
-        ▼
-  compare() called
-        │
-        ▼
-  generateDiff(text1, text2)
-        │
-        ├── split lines
-        ├── lcsAlign() → aligned line pairs
-        └── pairChangedLines() → DiffLine[]
-                │
-                ├── buildRenderedPairs() → RenderedPair[]
-                │         (includes line numbers for both sides)
-                │
-                └── computeStats() → { added, removed, modified, equal }
-                                │
-                                ▼
-                        DiffOutputPanel (left)  DiffOutputPanel (right)
-                        renders leftLines        renders rightLines
+
+**Diagram explanation:**
+
+- **JSON Input → useJsonValidator** — the same validator composable used by the JSON Viewer tool; it watches the text and produces `parsedData` plus `errorMessage`.
+- **valid JSON → parsedData** — only when `isValid` is true does the pipeline continue; otherwise the output panel stays empty.
+- **parsedData → inferSchema → SchemaNode tree** — `inferSchema(json, options)` walks the JSON value recursively, classifying each node as primitive, null, array, object, enum, or union. It uses a `NameRegistry` to ensure unique interface names.
+- **SchemaNode tree → renderTypeScript → TypeScript output** — `renderTypeScript` is a pure string-builder that walks the `SchemaNode` tree depth-first and emits formatted `interface` or `type` declarations.
+- **invalid → error display** — when `useJsonValidator` reports an error, the output panel is replaced by the error message; the rest of the pipeline is skipped.
+- **Reactivity** — the entire chain (`parsedData` → `inferSchema` → `renderTypeScript`) is wrapped in a `computed` inside `useJsonToTs`, so any input or option change re-runs the full pipeline automatically.
+
+---
+
+### `JsonToTsView.vue`
+
 ```
+src/views/JsonToTsView.vue
+```
+
+Orchestrates the conversion pipeline:
+- **Left panel** (`JsonInput`): JSON input with validation
+- **Options panel**: Configurable TypeScript generation options
+- **Output panel**: Generated TypeScript code with copy functionality
+
+The view delegates to `useJsonToTs()` which chains `inferSchema()` and `renderTypeScript()`.
+
+---
+
+### `ts-schema-infer.ts` — `src/utils/ts-schema-infer.ts`
+
+Pure schema inference engine. No Vue dependencies.
+
+#### Type Detection
+
+```typescript
+const FORMAT_PATTERNS: [StringFormat, RegExp][] = [
+  ['date-time', /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2}))?$/],
+  ['date', /^\d{4}-\d{2}-\d{2}$/],
+  ['uuid', /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i],
+  ['email', /^[^\s@]+@[^\s@]+\.[^\s@]+$/],
+  ['url', /^https?:\/\/[^\s]+$/i],
+]
+```
+
+#### `inferSchema(json, options)` — Entry Point
+
+```typescript
+export function inferSchema(json: JsonValue, options: JsonToTsOptions): SchemaNode {
+  const registry = new NameRegistry()
+  return walk(json, options.rootName, options, registry)
+}
+```
+
+Uses a `NameRegistry` to ensure unique type names across the schema.
+
+#### SchemaNode Types
+
+```typescript
+export type SchemaNode =
+  | PrimitiveNode       // { kind: 'primitive', type: 'string'|'number'|'boolean', format?: StringFormat }
+  | NullNode            // { kind: 'null' }
+  | EnumNode            // { kind: 'enum', name: string, values: string[] }
+  | ArrayNode            // { kind: 'array', element: SchemaNode }
+  | ObjectNode           // { kind: 'object', name: string, fields: Field[] }
+  | UnionNode            // { kind: 'union', options: SchemaNode[] }
+  | UnknownNode         // { kind: 'unknown' }
+```
+
+#### `walkArray` — Enum Detection
+
+```typescript
+if (options.detectEnums && arr.every(v => typeof v === 'string')) {
+  const distinct = [...new Set(arr as string[])]
+  if (distinct.length >= ENUM_MIN && distinct.length <= ENUM_MAX) {
+    return { kind: 'array', element: { kind: 'enum', name: enumName, values: distinct } }
+  }
+}
+```
+
+Arrays of 2-12 unique strings become typed enums. Beyond ENUM_MAX, the array uses a union type.
+
+#### `mergeObjects` — Object Merging
+
+```typescript
+function mergeObjects(objs: Record<string, JsonValue>[], name: string, options, registry): SchemaNode {
+  const keys: string[] = []
+  for (const obj of objs) for (const k of Object.keys(obj)) if (!keys.includes(k)) keys.push(k)
+  const fields: Field[] = keys.map(key => {
+    const present = objs.filter(o => key in o)
+    const nodes = present.map(o => walk(o[key] as JsonValue, key, options, registry))
+    return { key, value: unify(nodes), optional: present.length < objs.length }
+  })
+  return { kind: 'object', name: claimedName, fields }
+}
+```
+
+Merges multiple JSON objects into a single TypeScript interface. Fields present in some but not all objects are marked optional.
+
+#### `unify` — Type Union Construction
+
+```typescript
+function unify(nodes: SchemaNode[]): SchemaNode {
+  const unique: SchemaNode[] = []
+  for (const node of nodes) {
+    if (!unique.some(u => sameNode(u, node))) unique.push(node)
+  }
+  if (unique.length === 0) return { kind: 'unknown' }
+  if (unique.length === 1) return unique[0]!
+  return { kind: 'union', options: unique }
+}
+```
+
+Deduplicates schema nodes and wraps 2+ distinct types in a union.
+
+---
+
+### `useJsonToTs` — `src/composables/use-json-to-ts.ts`
+
+**Signature:**
+
+```typescript
+export function useJsonToTs(): {
+  jsonText: Ref<string>
+  options: JsonToTsOptions
+  output: ComputedRef<string>
+  isValid: ComputedRef<boolean>
+  errorMessage: Ref<string | null>
+  hasOutput: ComputedRef<boolean>
+  hasCopied: Ref<boolean>
+  exampleJson: string
+  loadExample: () => void
+  copyOutput: () => Promise<void>
+  clearAll: () => void
+}
+```
+
+Delegates JSON validation to `useJsonValidator()` and chains the result through `inferSchema()` and `renderTypeScript()`.
+
+---
+
+### `JsonToTsOptions` — `src/types/json-to-ts.ts`
+
+```typescript
+export interface JsonToTsOptions {
+  rootName: string       // Root interface name (default: 'Root')
+  style: 'interface' | 'type'   // Output style
+  detectEnums: boolean   // Detect string literal unions as enums
+  detectFormats: boolean // Detect date-time, email, uuid, url formats
+  emitComments: boolean  // Add JSDoc comments
+}
+
+export const DEFAULT_OPTIONS: JsonToTsOptions = {
+  rootName: 'Root',
+  style: 'interface',
+  detectEnums: true,
+  detectFormats: true,
+  emitComments: true,
+}
+```
+
+---
+
+## 5. Text Compare Tool
+
+### Component Hierarchy
+
+```mermaid
+graph TD
+    A[TextCompareView] --> B[ToolHeader]
+    A --> C[DiffOutputPanel left]
+    A --> D[DiffOutputPanel right]
+```
+
+**Diagram explanation:**
+
+- **TextCompareView** — the root view; hosts the two textareas, the Compare / Prev / Next buttons, and the stats footer. It also owns `useTextDiff()`.
+- **ToolHeader** — shared header (back button + theme selector).
+- **DiffOutputPanel (left)** — one instance of the shared `DiffOutputPanel.vue`; receives `leftLines` (computed from `renderedPairs`) as a prop and renders the original-side rows.
+- **DiffOutputPanel (right)** — a second instance of the same component; receives `rightLines` and renders the modified-side rows.
+- Both panels are scrolled in sync by `TextCompareView` watching `currentPairIndex` and assigning `scrollTop = currentPairIndex * 28` to each panel's DOM element.
+
+### Data Flow
+
+```mermaid
+flowchart TB
+    A[User types original / modified] --> B[compare]
+    B --> C[generateDiff]
+    C --> D[lcsAlign]
+    D --> E[pairChangedLines]
+    E --> F[DiffLine]
+    F --> G[buildRenderedPairs]
+    G --> H[RenderedPair]
+    H --> I[DiffOutputPanel left]
+    H --> J[DiffOutputPanel right]
+```
+
+**Diagram explanation:**
+
+- **User types original / modified** — the two textareas that feed the diff; nothing is computed on every keystroke — the user must click **Compare**.
+- **compare** — the method exposed by `useTextDiff` that calls `generateDiff(text1, text2)` and pushes the result through the rendering pipeline.
+- **generateDiff** — entry point in `utils/text-diff.ts`; splits both inputs on `\n` and calls `lcsAlign` to produce aligned `[left, right]` pairs (one side may be `null`).
+- **lcsAlign** — runs the LCS dynamic-programming backtrack to find the longest common subsequence; a single `(m+1) × (n+1)` table is built and walked backwards.
+- **pairChangedLines** — collects consecutive removed / added blocks and pairs them 1:1; paired lines become `modified` with a `CharDiff[]` (computed via `compareChars`), unpaired lines stay `added` or `removed`.
+- **DiffLine** — the unified result: each entry is either `equal`, `added`, `removed`, or `modified`.
+- **buildRenderedPairs** — assigns independent line numbers to the left and right sides; removed rows get a `null` line number on the right and vice versa.
+- **RenderedPair** — `{ left, right, isDiff }` is what the components actually render.
+- **DiffOutputPanel left / right** — two instances of the same shared component; each receives one side of the pair array and renders it with line numbers and color coding.
 
 ---
 
@@ -897,24 +1606,32 @@ For `modified` lines, individual `CharDiff` entries are rendered as `<span>` ele
 
 ---
 
-## 5. Base64 Tool
+## 6. Base64 Tool
 
 ### Data Flow
 
+```mermaid
+flowchart LR
+    A[User selects mode + inputType] --> B[process]
+    B -->|encode + text| C[encodeText]
+    B -->|encode + file| D[encodeFile]
+    B -->|decode + text| E[decodeBase64]
+    B -->|decode + file| F[decodeFileContent]
+    C --> G[outputText]
+    D --> G
+    E --> G
+    F --> G
 ```
-User selects mode (encode|decode) + inputType (text|file)
-        │
-        ▼
-  process() dispatches based on mode × inputType
-        │
-        ├── encode + text  → encodeText(input, lineEnding) → btoa
-        ├── encode + file  → encodeFile(file) → FileReader DataURL
-        ├── decode + text  → decodeBase64(input) → atob + TextDecoder
-        └── decode + file  → decodeFileContent(file) → FileReader text
-                                │
-                                ▼
-                        outputText (displayed + copyable + downloadable)
-```
+
+**Diagram explanation:**
+
+- **User selects mode + inputType** — the two radio groups: `mode` is `encode` / `decode`, and `inputType` is `text` / `file`. Their combination is the dispatch key.
+- **process** — the orchestrator function inside `useBase64` that watches the two refs and runs the right code path whenever they change.
+- **encode + text → encodeText** — `TextEncoder` converts the input to UTF-8 bytes, `normalizeLineEndings` applies LF or CRLF, then `btoa` produces the base64 string. Correctly handles multi-byte Unicode.
+- **encode + file → encodeFile** — a `FileReader` reads the file as a Data URL (`data:<mime>;base64,…`); the part after the comma is the base64 payload.
+- **decode + text → decodeBase64** — whitespace is stripped, then `atob` returns a binary string which is converted to a `Uint8Array` and decoded back to UTF-8 via `TextDecoder`.
+- **decode + file → decodeFileContent** — a `FileReader` reads the file as text and the contents are passed straight through (assumes the file is base64 text).
+- **outputText** — the common sink: a single `ref<string>` is read by the output panel, the copy button, and the download action.
 
 ---
 
@@ -1054,25 +1771,29 @@ Uses the async Clipboard API. `hasCopied` drives a 2-second "Copied!" visual fee
 
 ---
 
-## 6. Color Palette Tool
+## 7. Color Palette Tool
 
 ### Data Flow
 
+```mermaid
+flowchart TB
+    A[User changes color] --> B[setFromHex / setFromRgb / setFromHsl]
+    B --> C[baseColor ref]
+    C --> D[syncInputs]
+    D --> E[palettes computed]
+    E --> F[6 Palette generators]
+    F --> G[Shades / Tints / Complementary / Analogous / Triadic / Split-Complementary]
 ```
-User changes color (picker / HEX / RGB / HSL input)
-        │
-        ▼
-  setFromHex() | setFromRgb() | setFromHsl()
-        │
-        ▼
-  fromHex/fromRgb/fromHsl → Color object (all 3 formats unified)
-        │
-        ├── baseColor.value = color
-        └── syncInputs(color) → updates all 6 input refs
-                │
-                ▼
-        palettes (computed) → 6 Palette objects
-```
+
+**Diagram explanation:**
+
+- **User changes color** — the entry point: any of the three input controls (color picker, HEX / RGB / HSL number fields) emits a change.
+- **setFromHex / setFromRgb / setFromHsl** — three setters in `useColorPalette`; each one normalises its inputs (wrap hue, clamp S/L) and produces a unified `Color` object.
+- **baseColor ref** — the single source of truth: a `ref<Color>` holding `{ hex, r, g, b, h, s, l }` for the current color.
+- **syncInputs** — a manual function that pushes the new `Color` back into the six input refs (hex, R, G, B, H, S, L) so the form stays consistent. Doing it manually avoids circular watch chains.
+- **palettes computed** — a `computed` that derives all six palettes from `baseColor`; it re-evaluates only when `baseColor` changes.
+- **6 Palette generators** — pure functions in `utils/color-utils.ts` (`getShades`, `getTints`, `getComplementary`, `getAnalogous`, `getTriadic`, `getSplitComplementary`).
+- **Shades / Tints / Complementary / Analogous / Triadic / Split-Complementary** — the six output rows the user sees; each contains 2-5 `Color` swatches plus a copy button.
 
 ---
 
@@ -1198,47 +1919,55 @@ Generates CSS custom properties like `--split-complementary-1: #f97316;`, ready 
 
 ---
 
-## 7. Image Editor Tool
+## 8. Image Editor Tool
 
 ### Component Hierarchy
 
-```
-ImageEditorView.vue
-├── ToolHeader.vue
-├── <canvas> (displayCanvasEl ref)        ← all rendering + interaction
-├── Toolbar (crop / flip / rotate buttons)
-├── Numeric crop inputs
-├── Export controls (format, quality)
-└── Action pipeline panel
+```mermaid
+graph TD
+    A[ImageEditorView] --> B[ToolHeader]
+    A --> C[canvas display]
+    A --> D[Toolbar]
+    A --> E[Export Controls]
+    A --> F[Action Pipeline]
+    C --> G[useImageEditor]
 ```
 
-All canvas manipulation goes through `useImageEditor()`. The view only handles UI bindings.
+**Diagram explanation:**
+
+- **ImageEditorView** — the root view that owns the layout; no canvas logic lives here, only UI bindings.
+- **ToolHeader** — shared header (back button + theme selector).
+- **canvas display** — the visible `<canvas>` element; it is bound to the `displayCanvasEl` ref that `useImageEditor` writes to on every render.
+- **Toolbar** — the row of action buttons (crop, flip, rotate, reset) wired to methods exposed by the composable.
+- **Export Controls** — format (`png` / `jpeg` / `webp`) and quality slider used by `download()`.
+- **Action Pipeline** — a side panel listing every `ImageAction` ever applied; lets the user audit the edit history.
+- **useImageEditor** — the single composable that owns the three canvas refs (`workingCanvas`, `originalCanvas`, `displayCanvasEl`) and all mutation/transform logic.
 
 ### Data Flow
 
+```mermaid
+flowchart TB
+    A[loadFile] --> B[workingCanvas]
+    A --> C[originalCanvas]
+    B --> D[render]
+    D --> E[renderToDisplay]
+    D --> F[drawCropOverlay]
+    G[applyFlip] --> B
+    G --> H[transformCropBoxAfterFlip]
+    I[applyRotation] --> B
+    I --> J[transformCropBoxAfterRotation]
+    K[download] --> L[cropCanvas if pending]
+    L --> M[downloadCanvas]
 ```
-loadFile(file)
-    │
-    ├── loadImageToCanvas() → workingCanvas
-    ├── copyCanvas() → originalCanvas (immutable backup)
-    └── render() → renderToDisplay() + drawCropOverlay()
 
-applyFlip(h, v)
-    │
-    ├── flipCanvas(working) → new workingCanvas
-    ├── transformCropBoxAfterFlip(pendingCropBox) → updated pendingCropBox
-    └── render()
+**Diagram explanation:**
 
-applyRotation(degrees)
-    │
-    ├── rotateCanvas(working, degrees) → new workingCanvas
-    ├── transformCropBoxAfterRotation(pendingCropBox) → updated pendingCropBox
-    └── render()
-
-download()
-    └── pendingCropBox ? cropCanvas(working, pending) : working
-        └── downloadCanvas(canvas, filename, format, quality/100)
-```
+- **loadFile → workingCanvas / originalCanvas** — a File is loaded into a working canvas (mutable) and a copy is kept in an original canvas (immutable). The original is the only state used by `resetAll()`.
+- **workingCanvas → render → renderToDisplay + drawCropOverlay** — every mutation re-runs `render()`, which scales the working canvas into the display canvas and then draws the crop overlay on top.
+- **applyFlip → workingCanvas + transformCropBoxAfterFlip** — flipping mutates the working canvas and, if a pending crop exists, mirrors the crop box around the same axis so the selection stays valid.
+- **applyRotation → workingCanvas + transformCropBoxAfterRotation** — rotation resizes the working canvas to the new bounding box and rotates the crop box by applying the 2D rotation matrix to all four corners.
+- **download → cropCanvas if pending** — the export step is non-destructive: it builds a temporary canvas from `cropCanvas(working, pending)` only at download time, leaving `workingCanvas` untouched.
+- **cropCanvas → downloadCanvas** — the resulting canvas is encoded to the chosen format/quality and saved to disk via a hidden anchor click.
 
 ---
 
@@ -1439,7 +2168,363 @@ The crop is applied to a **temporary canvas** at download time. `workingCanvas` 
 
 ---
 
-## 8. Type System Reference
+## 9. Regex Tester Tool
+
+### Component Hierarchy
+
+```mermaid
+graph TD
+    A[RegexTesterView] --> B[ToolHeader]
+    A --> C[Pattern Input]
+    A --> D[Flag Toggles]
+    A --> E[Test Text Area]
+    A --> F[Match Results]
+    A --> G[Replace Panel]
+    A --> H[Snippet Generator]
+    C --> I[useRegexTester]
+    E --> I
+    I --> J[findMatches]
+    I --> K[buildHighlightSegments]
+    I --> L[replaceMatches]
+    I --> M[generateSnippet]
+```
+
+**Diagram explanation:**
+
+- **RegexTesterView** — the top-level view component that owns no state itself; it composes all the UI panels and delegates state to the composable.
+- **ToolHeader** — shared header with the back button (which calls `router.back()`) and the global `ThemeSelector`.
+- **Pattern Input** — text field bound to `pattern` ref; emits changes that trigger re-computation.
+- **Flag Toggles** — six checkbox-like buttons (`g`, `i`, `m`, `s`, `u`, `y`) that mutate `activeFlags` via `toggleFlag`.
+- **Test Text Area** — multi-line textarea bound to `testText`; its content is the input for `findMatches` and `buildHighlightSegments`.
+- **Match Results** — clickable list of all matches; the selected match drives a visual highlight overlay in the test text area.
+- **Replace Panel** — visible only when `mode === 'replace'`; contains a text field for the replacement string and a preview of the replaced result.
+- **Snippet Generator** — a panel that calls `generateSnippet(snippetLang, …)` and offers a copy-to-clipboard action.
+- **useRegexTester** — the single composable shared by Pattern Input and Test Text Area; it owns `pattern`, `activeFlags`, `testText`, `replacement`, `mode`, and exposes every computed and method the panels need.
+- **findMatches / buildHighlightSegments / replaceMatches / generateSnippet** — pure utility functions in `utils/regex-engine.ts` and `utils/regex-snippets.ts`; they are stateless and consume only the args they receive.
+
+### Data Flow
+
+```mermaid
+flowchart LR
+    A[User enters pattern + flags] --> B[compileRegex]
+    B -->|valid| C[findMatches]
+    B -->|invalid| D[error display]
+    C --> E[RegexMatch]
+    E --> F[buildHighlightSegments]
+    F --> G[HighlightSegment]
+    E --> H[Match List]
+    H --> I[selectedMatch]
+    J[Test Text] --> K[replaceMatches]
+    K --> L[replaceResult]
+    M[Pattern + Flags + Language] --> N[generateSnippet]
+    N --> O[Code Snippet]
+```
+
+**Diagram explanation:**
+
+- **User enters pattern + flags** — the source of truth: a raw regex string plus an array of `RegexFlag` values from the toggles.
+- **compileRegex** — builds a `new RegExp(pattern, sortFlags(flags))` inside a try/catch; on failure it returns an `Error` instead of throwing.
+- **valid → findMatches** — when the compiled regex is valid, `findMatches` walks the test text with `regex.exec()` (auto-appending `g` if missing) and collects `RegexMatch` objects until `MAX_MATCHES` (2000) is reached.
+- **invalid → error display** — when compilation fails, the regex message is shown to the user and the match list stays empty.
+- **RegexMatch → buildHighlightSegments** — the same match list feeds `buildHighlightSegments`, which slices the test text into alternating non-match / match `HighlightSegment` objects for the highlighted preview.
+- **RegexMatch → Match List → selectedMatch** — the same list powers the clickable match list; clicking an entry sets `selectedMatchIndex` to highlight a specific match.
+- **Test Text → replaceMatches → replaceResult** — in replace mode, the pattern, flags, text, and replacement string are fed to `replaceMatches` which returns the transformed text.
+- **Pattern + Flags + Language → generateSnippet → Code Snippet** — independently, the pattern/flags/mode/language feed `generateSnippet` to produce a ready-to-paste code block in TypeScript, JavaScript, PHP, or Java.
+
+---
+
+### `regex-engine.ts` — `src/utils/regex-engine.ts`
+
+Pure regex processing engine. No Vue dependencies.
+
+#### `compileRegex(pattern, flags)`
+
+```typescript
+export function compileRegex(pattern: string, flags: RegexFlag[]): RegExp | Error {
+  try {
+    return new RegExp(pattern, sortFlags(flags))
+  } catch (e) {
+    return e instanceof Error ? e : new Error('Invalid regular expression')
+  }
+}
+```
+
+Wraps `new RegExp()` in error handling. Returns `Error` on invalid pattern rather than throwing.
+
+#### `extractGroupNames(pattern)`
+
+```typescript
+export function extractGroupNames(pattern: string): (string | null)[] {
+  const names: (string | null)[] = []
+  let inCharClass = false
+  for (let i = 0; i < pattern.length; i++) {
+    const char = pattern[i]
+    if (char === '\\') { i++; continue }
+    if (char === '[') { inCharClass = true; continue }
+    if (char === ']') { inCharClass = false; continue }
+    if (inCharClass || char !== '(') continue
+    const next = pattern[i + 1]
+    if (next !== '?') {
+      names.push(null)
+      continue
+    }
+    if (pattern[i + 2] === '<' && pattern[i + 3] !== '=' && pattern[i + 3] !== '!') {
+      const closeIdx = pattern.indexOf('>', i + 3)
+      names.push(closeIdx !== -1 ? pattern.slice(i + 3, closeIdx) : null)
+    }
+  }
+  return names
+}
+```
+
+Walks the pattern string, tracking character class context (`[...]`) to skip false positives. Named capture groups `(?<name>...)` are extracted; non-capturing `(?:...)`, lookahead `(?=...)`, and lookbehind `(?<=...)` groups are skipped.
+
+#### `findMatches(pattern, flags, text)` — Entry Point
+
+```typescript
+export function findMatches(pattern: string, flags: RegexFlag[], text: string): RegexResult {
+  if (!pattern) return { matches: [], truncated: false, error: null }
+  const compiled = compileRegex(pattern, flags)
+  if (compiled instanceof Error) return { matches: [], truncated: false, error: { message: compiled.message } }
+  const flagString = compiled.flags.includes('g') ? compiled.flags : compiled.flags + 'g'
+  const regex = new RegExp(compiled.source, flagString)
+  const matches: RegexMatch[] = []
+  const groupNames = extractGroupNames(pattern)
+  let truncated = false
+  let execResult: RegExpExecArray | null
+  while ((execResult = regex.exec(text)) !== null) {
+    if (matches.length >= MAX_MATCHES) { truncated = true; break }
+    const groups: CaptureGroup[] = []
+    for (let i = 1; i < execResult.length; i++) {
+      groups.push({ index: i, name: groupNames[i - 1] ?? null, value: execResult[i] })
+    }
+    matches.push({ index: matches.length, start: execResult.index, end: execResult.index + execResult[0].length, text: execResult[0], groups })
+    if (execResult[0].length === 0) { regex.lastIndex++ }
+  }
+  return { matches, truncated, error: null }
+}
+```
+
+Force-appends `g` flag if not present to ensure `exec()` walks all matches. Zero-width matches increment `lastIndex` to prevent infinite loops. Caps at `MAX_MATCHES = 2000`.
+
+#### `buildHighlightSegments(text, matches)` — Text Segmentation
+
+```typescript
+export function buildHighlightSegments(text: string, matches: RegexMatch[]): HighlightSegment[] {
+  if (matches.length === 0) return text ? [{ text, isMatch: false, matchIndex: null }] : []
+  const segments: HighlightSegment[] = []
+  let cursor = 0
+  for (const match of matches) {
+    if (match.start > cursor) segments.push({ text: text.slice(cursor, match.start), isMatch: false, matchIndex: null })
+    if (match.end > match.start) segments.push({ text: text.slice(match.start, match.end), isMatch: true, matchIndex: match.index })
+    cursor = Math.max(cursor, match.end)
+  }
+  if (cursor < text.length) segments.push({ text: text.slice(cursor), isMatch: false, matchIndex: null })
+  return segments
+}
+```
+
+Splits text into alternating non-match/match segments. Used to render highlighted matches in the test text area.
+
+---
+
+### `useRegexTester` — `src/composables/use-regex-tester.ts`
+
+**Signature:**
+
+```typescript
+export function useRegexTester(): {
+  pattern: Ref<string>
+  activeFlags: Ref<RegexFlag[]>
+  flagsString: ComputedRef<string>
+  testText: Ref<string>
+  replacement: Ref<string>
+  mode: Ref<RegexMode>
+  snippetLang: Ref<SnippetLanguage>
+  matches: ComputedRef<RegexMatch[]>
+  error: ComputedRef<RegexError | null>
+  truncated: ComputedRef<boolean>
+  matchCount: ComputedRef<number>
+  hasPattern: ComputedRef<boolean>
+  hasText: ComputedRef<boolean>
+  hasMatches: ComputedRef<boolean>
+  isValid: ComputedRef<boolean>
+  highlightSegments: ComputedRef<HighlightSegment[]>
+  replaceResult: ComputedRef<string>
+  snippet: ComputedRef<string>
+  snippetNotes: ComputedRef<string>
+  selectedMatch: ComputedRef<RegexMatch | null>
+  selectedMatchIndex: Ref<number | null>
+  toggleFlag: (flag: RegexFlag) => void
+  hasFlag: (flag: RegexFlag) => boolean
+  loadExample: (example: RegexExample) => void
+  selectMatch: (index: number | null) => void
+  copySnippet: () => Promise<void>
+  clearAll: () => void
+}
+```
+
+**Flag toggle:**
+
+```typescript
+function toggleFlag(flag: RegexFlag): void {
+  const idx = activeFlags.value.indexOf(flag)
+  if (idx === -1) activeFlags.value = [...activeFlags.value, flag]
+  else activeFlags.value = activeFlags.value.filter(f => f !== flag)
+}
+```
+
+**Match selection reset:**
+
+```typescript
+watch(matches, () => { selectedMatchIndex.value = null })
+```
+
+Clears selected match index whenever the match set changes (pattern or text edited).
+
+---
+
+## 10. JWT Decoder Tool
+
+### Component Hierarchy
+
+```mermaid
+graph TD
+    A[JwtDecoderView] --> B[ToolHeader]
+    A --> C[Token Input]
+    A --> D[Header Panel]
+    A --> E[Payload Panel]
+    A --> F[Claims Analysis]
+    C --> G[useJwt]
+    G --> H[decodeJwt]
+    G --> I[analyzeClaims]
+```
+
+### Data Flow
+
+```mermaid
+flowchart LR
+    A[Token Input] --> B[trim / validate format]
+    B --> C[split by '.']
+    C --> D[base64UrlDecode header]
+    C --> E[base64UrlDecode payload]
+    D --> F[JSON.parse header]
+    E --> G[JSON.parse payload]
+    F --> H[DecodedJwt]
+    G --> H
+    H --> I[analyzeClaims]
+    I --> J[ClaimAnalysis]
+    J --> K[TokenStatus valid/expired/not-yet]
+```
+
+**Diagram explanation:**
+
+- **Token Input → trim / validate format** — the raw string from the textarea is trimmed and checked for emptiness before any parsing happens.
+- **Split by `.`** — the token is split on the literal dot character to isolate the three JWT parts (`header.payload.signature`).
+- **base64UrlDecode header / payload** — each part is decoded in parallel branches; the signature is kept as-is since it is not parsed.
+- **JSON.parse header / payload** — the decoded strings are parsed into `JwtHeader` and `JwtPayload` objects; a failure here is caught and surfaces as a decode error.
+- **DecodedJwt** — the success result combines `header`, `payload`, and the raw `signature` into a single object.
+- **analyzeClaims → ClaimAnalysis** — time-based claims (`exp`, `nbf`, `iat`) are converted into `ClaimTime` objects with absolute and relative strings.
+- **TokenStatus `valid` / `expired` / `not-yet`** — the final state machine label is derived from the `exp` and `nbf` epoch values versus the current time.
+
+---
+
+### `jwt.ts` — `src/utils/jwt.ts`
+
+#### `base64UrlDecode(input)`
+
+```typescript
+export function base64UrlDecode(input: string): string {
+  const b64 = base64UrlToBase64(input)
+  const binary = atob(b64)
+  const percentEncoded = binary
+    .split('')
+    .map(c => `%${c.charCodeAt(0).toString(16).padStart(2, '0')}`)
+    .join('')
+  return decodeURIComponent(percentEncoded)
+}
+```
+
+JWT uses base64url encoding (no `+`/`/` padding). `atob()` returns UTF-8 garbage for multi-byte characters, so each byte is percent-encoded and passed through `decodeURIComponent()`.
+
+#### `decodeJwt(token)` — Entry Point
+
+```typescript
+export function decodeJwt(token: string): JwtDecodeResult {
+  const trimmed = token.trim()
+  if (!trimmed) return { ok: false, error: 'Token is empty.' }
+  const parts = trimmed.split('.')
+  if (parts.length < 3) return { ok: false, error: 'Token must have 3 parts separated by dots (header.payload.signature).' }
+  const [headerPart, payloadPart, ...rest] = parts
+  const signature = rest.join('.')
+  if (!signature) return { ok: false, error: 'Signature part is empty.' }
+  // ... base64UrlDecode + JSON.parse header and payload ...
+  const decoded: DecodedJwt = { header, payload, signature }
+  return { ok: true, ...decoded }
+}
+```
+
+Returns `{ ok: true, header, payload, signature }` on success or `{ ok: false, error: string }` on failure. Does **not** verify signature — this is a decoder, not a validator.
+
+#### `analyzeClaims(payload, nowMs)` — Expiry Analysis
+
+```typescript
+export function analyzeClaims(payload: JwtPayload, nowMs: number): ClaimAnalysis {
+  const nowSeconds = Math.floor(nowMs / 1000)
+  let status: TokenStatus = 'unknown'
+  let statusLabel = 'Unknown — no exp/nbf claims'
+  if (typeof payload.exp === 'number') {
+    if (nowMs >= payload.exp * 1000) { status = 'expired'; statusLabel = 'Expired' }
+    else if (typeof payload.nbf === 'number' && nowMs < payload.nbf * 1000) { status = 'not-yet'; statusLabel = 'Not yet valid' }
+    else { status = 'valid'; statusLabel = 'Valid' }
+  } else if (typeof payload.nbf === 'number') {
+    if (nowMs < payload.nbf * 1000) { status = 'not-yet'; statusLabel = 'Not yet valid' }
+    else { status = 'valid'; statusLabel = 'Valid (no exp)' }
+  }
+  return { status, statusLabel, exp: ..., iat: ..., nbf: ..., iss: ..., sub: ..., aud: ..., jti: ... }
+}
+```
+
+`ClaimTime` objects store raw epoch seconds, a `Date`, absolute locale string, and relative string (`"in 2h"`, `"3d ago"`).
+
+---
+
+### `useJwt` — `src/composables/use-jwt.ts`
+
+**Signature:**
+
+```typescript
+export function useJwt(): {
+  token: Ref<string>
+  now: Ref<number>                    // updates every second via setInterval
+  decoded: ComputedRef<DecodedJwt | null>
+  error: ComputedRef<string | null>
+  claims: ComputedRef<ClaimAnalysis | null>
+  headerJsonString: ComputedRef<string>
+  payloadJsonString: ComputedRef<string>
+  hasToken: ComputedRef<boolean>
+  isValid: ComputedRef<boolean>
+  hasCopied: Ref<boolean>
+  copiedLabel: Ref<string>
+  copyValue: (value: string, label: string) => Promise<void>
+  pasteFromClipboard: () => Promise<void>
+  loadExample: (example: JwtExample) => void
+  clearAll: () => void
+}
+```
+
+**Live expiry updates:**
+
+```typescript
+onMounted(() => { timer = setInterval(() => { now.value = Date.now() }, 1000) })
+onUnmounted(() => { if (timer) clearInterval(timer) })
+```
+
+`now` refreshes every second so the "Valid/Expired" status and relative timestamps stay current without re-parsing the token.
+
+---
+
+## 11. Type System Reference
 
 ### `src/types/json.ts`
 
@@ -1506,6 +2591,151 @@ export interface HandleDragState {
 
 `HandleDragState.startBox` is a snapshot of `cropBox` at mousedown. All drag updates compute delta from start rather than incrementally — this avoids accumulated floating-point drift and makes the drag exactly reproducible.
 
+### `src/types/regex.ts`
+
+```typescript
+export type RegexFlag = 'g' | 'i' | 'm' | 's' | 'u' | 'y'
+export type RegexMode = 'match' | 'replace'
+export type SnippetLanguage = 'typescript' | 'javascript' | 'php' | 'java'
+
+export interface CaptureGroup {
+  index: number
+  name: string | null
+  value: string | undefined
+}
+
+export interface RegexMatch {
+  index: number
+  start: number
+  end: number
+  text: string
+  groups: CaptureGroup[]
+}
+
+export interface RegexError { message: string }
+
+export interface RegexResult {
+  matches: RegexMatch[]
+  truncated: boolean
+  error: RegexError | null
+}
+
+export interface HighlightSegment {
+  text: string
+  isMatch: boolean
+  matchIndex: number | null
+}
+
+export interface RegexExample {
+  id: string
+  name: string
+  description: string
+  pattern: string
+  flags: RegexFlag[]
+  sampleText: string
+}
+
+export interface FlagInfo {
+  flag: RegexFlag
+  label: string
+  description: string
+}
+```
+
+### `src/types/jwt.ts`
+
+```typescript
+export type TokenStatus = 'valid' | 'expired' | 'not-yet' | 'unknown'
+
+export interface JwtHeader {
+  alg?: string
+  typ?: string
+  kid?: string
+  [key: string]: unknown
+}
+
+export interface JwtPayload {
+  iss?: string
+  sub?: string
+  aud?: string | string[]
+  exp?: number
+  nbf?: number
+  iat?: number
+  jti?: string
+  [key: string]: unknown
+}
+
+export interface ClaimTime {
+  raw: number
+  date: Date | null
+  absolute: string
+  relative: string
+}
+
+export interface ClaimAnalysis {
+  status: TokenStatus
+  statusLabel: string
+  exp: ClaimTime | null
+  iat: ClaimTime | null
+  nbf: ClaimTime | null
+  iss: string | null
+  sub: string | null
+  aud: string | string[] | null
+  jti: string | null
+}
+
+export interface DecodedJwt {
+  header: JwtHeader
+  payload: JwtPayload
+  signature: string
+}
+
+export interface JwtDecodeSuccess extends DecodedJwt { ok: true }
+export interface JwtDecodeFailure { ok: false; error: string }
+export type JwtDecodeResult = JwtDecodeSuccess | JwtDecodeFailure
+
+export interface JwtExample {
+  id: string
+  name: string
+  description: string
+  token: string
+}
+```
+
+### `src/types/json-to-ts.ts`
+
+```typescript
+export type StringFormat = 'date' | 'date-time' | 'email' | 'uuid' | 'url'
+
+export interface PrimitiveNode { kind: 'primitive'; type: 'string' | 'number' | 'boolean'; format?: StringFormat }
+export interface NullNode { kind: 'null' }
+export interface EnumNode { kind: 'enum'; name: string; values: string[] }
+export interface ArrayNode { kind: 'array'; element: SchemaNode }
+export interface ObjectNode { kind: 'object'; name: string; fields: Field[] }
+export interface UnionNode { kind: 'union'; options: SchemaNode[] }
+export interface UnknownNode { kind: 'unknown' }
+
+export type SchemaNode = PrimitiveNode | NullNode | EnumNode | ArrayNode | ObjectNode | UnionNode | UnknownNode
+
+export interface Field { key: string; value: SchemaNode; optional: boolean }
+
+export interface JsonToTsOptions {
+  rootName: string
+  style: 'interface' | 'type'
+  detectEnums: boolean
+  detectFormats: boolean
+  emitComments: boolean
+}
+
+export const DEFAULT_OPTIONS: JsonToTsOptions = {
+  rootName: 'Root',
+  style: 'interface',
+  detectEnums: true,
+  detectFormats: true,
+  emitComments: true,
+}
+```
+
 ### `src/utils/color-utils.ts` (exported types)
 
 ```typescript
@@ -1529,107 +2759,50 @@ export type LineType = 'equal' | 'added' | 'removed' | 'modified'
 export interface CharDiff { type: CharType; text: string }
 export interface DiffLine { type: LineType; content?: string; chars?: CharDiff[] }
 export interface DiffStats { added: number; removed: number; modified: number; equal: number }
-export interface RenderedLine { lineNumber: number | null; type: LineType | 'empty'; content?: string; chars?: CharDiff[] }
-export interface RenderedPair { left: RenderedLine; right: RenderedLine; isDiff: boolean }
-```
-
-### `src/utils/base64.ts` (exported types)
-
-```typescript
-export type LineEnding = 'LF' | 'CRLF'
-export const MAX_DECODE_FILE_BYTES = 50 * 1024 * 1024  // 50 MB
 ```
 
 ---
 
-## 9. Build & Deployment
+## 12. Build & Deployment
 
-### `vite.config.ts`
+### Development
 
-```typescript
-export default defineConfig({
-  plugins: [vue()],
-  base: '/lit-code/',  // deployed at https://<user>.github.io/lit-code/
-})
+```bash
+npm run dev      # Start Vite dev server with HMR
 ```
 
-`base` sets the public path for all asset imports and the SPA root. Without this, navigating directly to the GitHub Pages URL would fail to load assets.
+### Production Build
 
-### `tailwind.config.js` — Custom Tokens
-
-**Custom colors:**
-
-| Scale | Values |
-|-------|--------|
-| `primary.50–900` | Indigo palette `#eef2ff` → `#312e81` |
-| `json.string` | `#059669` (Emerald-600) |
-| `json.number` | `#2563eb` (Blue-600) |
-| `json.boolean` | `#7c3aed` (Violet-600) |
-| `json.null` | `#6b7280` (Gray-500) |
-| `json.object` | `#ea580c` (Orange-600) |
-| `json.array` | `#0891b2` (Cyan-600) |
-| `surface.DEFAULT` | `#ffffff` |
-| `surface.secondary` | `#f8fafc` |
-| `surface.tertiary` | `#f1f5f9` |
-
-**Custom shadows:**
-
-```javascript
-'soft':     '0 2px 15px -3px rgba(0,0,0,0.07), 0 10px 20px -2px rgba(0,0,0,0.04)'
-'soft-lg':  '0 10px 40px -3px rgba(0,0,0,0.10), 0 4px 6px -2px rgba(0,0,0,0.05)'
-'inner-soft': 'inset 0 2px 4px 0 rgba(0,0,0,0.02)'
+```bash
+npm run build    # Runs vue-tsc type-check then vite build
 ```
 
-**Custom animations:**
+The `vue-tsc` step runs before `vite build` — if type checking fails, the build does not proceed.
 
-```javascript
-'fade-in':    'fadeIn 0.2s ease-out'     // opacity 0→1
-'slide-up':   'slideUp 0.3s ease-out'    // opacity + translateY(10px→0)
-'pulse-soft': 'pulseSoft 2s infinite'    // opacity 1→0.7→1
+### Preview Production Build
+
+```bash
+npm run preview  # Serves the dist/ folder locally
 ```
 
-**Font stack:**
+### Testing
 
-```javascript
-mono: ['JetBrains Mono', 'Fira Code', 'Consolas', 'Monaco', 'monospace']
+```bash
+npm test         # Run vitest once (CI mode)
+npm run test:watch    # Run vitest in watch mode
+npm run coverage      # Run vitest with v8 coverage report
 ```
 
-Applied to all code/monospace elements via `font-mono` utility.
+Tests use **Vitest 4** with **happy-dom** as the DOM environment and **@vue/test-utils** for mounting components. The coverage provider is `@vitest/coverage-v8`.
 
-### `src/style.css` — Global Overrides
+### Deployment
 
-Key `@layer` customizations:
-
-- **Scrollbars** (webkit): `width: 6px`, rounded thumb, color `#94a3b8` (light) / `#475569` (dark)
-- **Focus ring**: `focus-visible:ring-2 ring-primary-500 ring-offset-2`
-- **Text selection**: `bg-primary-200/60` background
-
-Custom utility classes:
-- `.scrollbar-hide` — `overflow: hidden` shorthand
-- `.select-none` — `user-select: none`
-
-### `package.json` — Key Scripts
-
-```json
-{
-  "scripts": {
-    "dev":     "vite",
-    "build":   "vue-tsc -b && vite build",
-    "preview": "vite preview",
-    "deploy":  "gh-pages -d dist"
-  }
-}
+```bash
+npm run deploy   # Build then publish dist/ to gh-pages branch
 ```
 
-`build` runs `vue-tsc -b` (TypeScript type checking across the whole project) before Vite's bundle step — the build fails if there are any type errors.
-
-### Production Build Characteristics
-
-- **Base path:** `/lit-code/` — all chunks and assets are prefixed
-- **Code splitting:** Vite automatically code-splits dynamic imports
-- **Asset handling:** Images, fonts served from `/lit-code/assets/`
-- **Browser targets:** ES2020+ (Vite default) — no IE11 support
+The project deploys to GitHub Pages via the `gh-pages` package. The output directory is `dist/`.
 
 ---
 
-*End of technical reference.*
+*Last updated: Technical reference for lit-code v1.0*
