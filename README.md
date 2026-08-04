@@ -22,6 +22,12 @@ A collection of developer tools built with Vue 3, TypeScript, and Tailwind CSS. 
 - Decode Base64 text or files (max 50 MB)
 - Copy output or download as `.txt`
 
+### URL Encoder/Decoder
+- Live percent-encoding/decoding as you type, with `encodeURIComponent` / `encodeURI` method toggle
+- Method helper text explaining when to use query-value encoding vs whole-URL encoding
+- Special character reference table with both encodings per character
+- Copy output with feedback; decode errors surfaced inline
+
 ### Color Palette
 - Live color picker with synced HEX / RGB / HSL inputs
 - Six palette generators: Shades, Tints, Complementary, Analogous, Triadic, Split Complementary
@@ -80,6 +86,7 @@ App.vue                            # Thin shell — gradient bg + <Transition> r
 │       └── DiffOutputPanel.vue   # One diff panel side (left/right)
 ├── views/TextCompareView.vue      # Text Compare tool
 ├── views/Base64View.vue           # Base64 Encoder / Decoder tool
+├── views/UrlEncoderView.vue      # URL Encoder/Decoder tool
 ├── views/ColorPaletteView.vue     # Color Palette tool
 ├── views/RegexTesterView.vue      # Regex Tester tool
 └── views/JwtDecoderView.vue       # JWT Decoder tool

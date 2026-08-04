@@ -39,6 +39,15 @@ export const toolRegistry: Tool[] = [
     tags: ['encoding', 'base64', 'files'],
   },
   {
+    id: 'url-encoder',
+    name: 'URL Encoder/Decoder',
+    description: 'Percent-encode and decode text with method selection and a special character reference table.',
+    icon: 'M10 13a5 5 0 007.54.54l3-3a5 5 0 00-7.07-7.07l-1.72 1.71M14 11a5 5 0 00-7.54-.54l-3 3a5 5 0 007.07 7.07l1.71-1.71',
+    iconViewBox: '0 0 24 24',
+    status: 'active',
+    tags: ['url', 'encoding', 'text'],
+  },
+  {
     id: 'image-editor',
     name: 'Image Editor',
     description: 'Crop, flip, and rotate images with interactive canvas controls and precise numeric inputs.',

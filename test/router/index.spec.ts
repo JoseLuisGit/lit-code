@@ -11,6 +11,7 @@ describe('router', () => {
       'json-viewer',
       'text-compare',
       'base64',
+      'url-encoder',
       'image-editor',
       'color-palette',
       'regex-tester',

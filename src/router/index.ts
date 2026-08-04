@@ -22,6 +22,11 @@ const routes: RouteRecordRaw[] = [
     component: () => import('../views/Base64View.vue'),
   },
   {
+    path: '/url-encoder',
+    name: 'url-encoder',
+    component: () => import('../views/UrlEncoderView.vue'),
+  },
+  {
     path: '/image-editor',
     name: 'image-editor',
     component: () => import('../views/ImageEditorView.vue'),
