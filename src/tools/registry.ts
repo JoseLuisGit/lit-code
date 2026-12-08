@@ -92,6 +92,15 @@ export const toolRegistry: Tool[] = [
     status: 'active',
     tags: ['json', 'typescript', 'codegen'],
   },
+  {
+    id: 'timestamp',
+    name: 'Timestamp Converter',
+    description: 'Convert Unix timestamps to human-readable dates and back, with local time, UTC, ISO 8601 and relative output.',
+    icon: 'M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z',
+    iconViewBox: '0 0 24 24',
+    status: 'active',
+    tags: ['time', 'unix', 'epoch', 'converter'],
+  },
 ]
 
 export function findTool(id: string): Tool | undefined {

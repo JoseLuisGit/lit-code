@@ -51,6 +51,12 @@ A collection of developer tools built with Vue 3, TypeScript, and Tailwind CSS. 
 - Built-in example tokens (valid, expired, not-yet, no-expiry, UTF-8)
 - Note: the signature is **not verified** — this tool decodes tokens for inspection only
 
+### Timestamp Converter
+- Live "Now" panel with a clock ticking every second and copyable epoch seconds / milliseconds
+- Bidirectional conversion in one input: paste an epoch (s or ms) or a date string (`2026-12-08 14:30` or ISO 8601)
+- Automatic unit detection by magnitude (≥ 1e12 → milliseconds), with an Auto / Seconds / Milliseconds toggle to override
+- Output rows — local time, UTC, ISO 8601, Unix seconds/milliseconds, and a relative string that refreshes live (`in 3 hours`, `2 days ago`) — each one click-to-copy
+
 #### How to use
 1. Type a pattern in the `/.../` bar — matching runs live.
 2. Toggle flags by clicking their buttons (hover for a description).
@@ -89,11 +95,13 @@ App.vue                            # Thin shell — gradient bg + <Transition> r
 ├── views/UrlEncoderView.vue      # URL Encoder/Decoder tool
 ├── views/ColorPaletteView.vue     # Color Palette tool
 ├── views/RegexTesterView.vue      # Regex Tester tool
-└── views/JwtDecoderView.vue       # JWT Decoder tool
+├── views/JwtDecoderView.vue       # JWT Decoder tool
+└── views/TimestampView.vue        # Timestamp Converter tool
 
 tools/registry.ts                  # Central tool registry (id, name, status, tags)
 types/regex.ts                     # Regex Tester type definitions
 types/jwt.ts                       # JWT Decoder type definitions
+types/timestamp.ts                 # Timestamp Converter type definitions
 utils/text-diff.ts                 # Pure LCS diff algorithm (no Vue, no DOM)
 utils/base64.ts                    # Pure Base64 encode/decode utilities
 utils/color-utils.ts               # Pure color math: HEX↔RGB↔HSL + palette generators
@@ -102,11 +110,13 @@ utils/regex-snippets.ts            # TS/JS/PHP/Java code snippet generators
 utils/regex-examples.ts            # Built-in regex example library
 utils/jwt.ts                       # Pure JWT base64url decode + claim analysis
 utils/jwt-examples.ts              # Built-in JWT example tokens
+utils/timestamp.ts                 # Pure epoch parsing, unit detection and date formatting
 composables/use-text-diff.ts       # Reactive diff state and navigation
 composables/use-base64.ts          # Reactive Base64 encode/decode state
 composables/use-color-palette.ts   # Reactive color picker and palette state
 composables/use-regex-tester.ts    # Reactive regex testing state
 composables/use-jwt.ts             # Reactive JWT decode state with live clock
+composables/use-timestamp.ts       # Reactive timestamp conversion state with live relative output
 composables/use-theme.ts           # 5-theme system with localStorage persistence
 components/ToolHeader.vue          # Reusable header with back button + ThemeSelector
 ```

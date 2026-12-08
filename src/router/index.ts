@@ -52,6 +52,11 @@ const routes: RouteRecordRaw[] = [
     component: () => import('../views/JsonToTsView.vue'),
   },
   {
+    path: '/timestamp',
+    name: 'timestamp',
+    component: () => import('../views/TimestampView.vue'),
+  },
+  {
     path: '/:pathMatch(.*)*',
     redirect: '/',
   },

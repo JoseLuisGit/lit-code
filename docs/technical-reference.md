@@ -29,8 +29,9 @@
 8. [Image Editor Tool](#8-image-editor-tool)
 9. [Regex Tester Tool](#9-regex-tester-tool)
 10. [JWT Decoder Tool](#10-jwt-decoder-tool)
-11. [Type System Reference](#11-type-system-reference)
-12. [Build & Deployment](#12-build--deployment)
+11. [Timestamp Converter Tool](#11-timestamp-converter-tool)
+12. [Type System Reference](#12-type-system-reference)
+13. [Build & Deployment](#13-build--deployment)
 
 ---
 
@@ -304,7 +305,8 @@ src/
 │   ├── ColorPaletteView.vue
 │   ├── ImageEditorView.vue
 │   ├── RegexTesterView.vue
-│   └── JwtDecoderView.vue
+│   ├── JwtDecoderView.vue
+│   └── TimestampView.vue
 │
 ├── components/                      # Shared + tool-specific UI components
 │   ├── ToolHeader.vue
@@ -325,7 +327,8 @@ src/
 │   ├── use-color-palette.ts
 │   ├── use-image-editor.ts
 │   ├── use-regex-tester.ts
-│   └── use-jwt.ts
+│   ├── use-jwt.ts
+│   └── use-timestamp.ts
 │
 ├── utils/                           # Pure utility functions
 │   ├── text-diff.ts
@@ -339,14 +342,16 @@ src/
 │   ├── jwt-examples.ts
 │   ├── ts-schema-infer.ts
 │   ├── ts-schema-render.ts
-│   └── json-to-ts-examples.ts
+│   ├── json-to-ts-examples.ts
+│   └── timestamp.ts
 │
 └── types/                           # TypeScript type definitions
     ├── json.ts
     ├── image-editor.ts
     ├── regex.ts
     ├── jwt.ts
-    └── json-to-ts.ts
+    ├── json-to-ts.ts
+    └── timestamp.ts
 ```
 
 ### Active Tools
@@ -361,6 +366,7 @@ src/
 | Image Editor | `image-editor` | Canvas-based crop, flip, rotate with action pipeline |
 | Regex Tester | `regex-tester` | Test regex with live match highlighting and code snippet generation |
 | JWT Decoder | `jwt-decoder` | Decode and inspect JSON Web Tokens with expiry status |
+| Timestamp Converter | `timestamp` | Bidirectional Unix epoch ↔ date conversion with auto-detection and live relative output |
 
 ---
 
@@ -2524,7 +2530,121 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
 
 ---
 
-## 11. Type System Reference
+## 11. Timestamp Converter Tool
+
+### Component Hierarchy
+
+```mermaid
+graph TD
+    A[TimestampView] --> B[ToolHeader]
+    A --> C[Now Panel — live clock]
+    A --> D[Convert Panel]
+    C --> E[useTimestamp]
+    D --> E
+    E --> F[parseTimestampInput]
+    E --> G[buildTimestamps]
+```
+
+### Data Flow
+
+```mermaid
+flowchart LR
+    A[User input] --> B{Integer regex?}
+    B -- yes --> C[detectEpochUnit or unitMode override]
+    B -- no --> D[Date.parse with ISO space fallback]
+    C --> E[epoch ms + unit guard ±8.64e15]
+    D --> E
+    E --> F[buildTimestamps ms nowMs]
+    F --> G[Local / UTC / ISO 8601 / relative / epoch s & ms rows]
+```
+
+**Diagram explanation:**
+
+- **Integer regex check** — `/^-?\d+$/` decides the branch: bare integers are treated as Unix epochs, everything else as a human date string.
+- **Auto-detection override** — in `auto` mode, magnitudes ≥ 1e12 are milliseconds (that would be year ≈ 33658 if read as seconds); the Auto / Seconds / Milliseconds toggle forces one interpretation regardless of magnitude.
+- **Range guard** — results outside ±8.64×10¹⁵ ms (what a JS `Date` can represent) are rejected with an inline error instead of producing `Invalid Date` output.
+- **buildTimestamps(ms, nowMs)** — every display representation is derived from the single epoch-milliseconds value plus the live `now` ref.
+
+---
+
+### `timestamp.ts` — `src/utils/timestamp.ts`
+
+#### `detectEpochUnit(numeric)`
+
+```typescript
+export function detectEpochUnit(numeric: number): EpochUnit {
+  return Math.abs(numeric) >= 1e12 ? 'milliseconds' : 'seconds'
+}
+```
+
+Magnitude heuristic: a seconds-based epoch reaches 1e12 around year 33658, so anything that large must already be in milliseconds.
+
+#### `parseTimestampInput(input, unitMode = 'auto')`
+
+```typescript
+export function parseTimestampInput(
+  input: string,
+  unitMode: UnitMode = 'auto'
+): TimestampParseResult {
+  const trimmed = input.trim()
+  if (!trimmed) return { ok: false, error: '' }
+  if (INTEGER_RE.test(trimmed)) return parseEpochString(trimmed, unitMode)
+  return parseDateString(trimmed)
+}
+```
+
+Returns a discriminated union — `{ ok: true, kind: 'epoch' | 'date', ms, unit? }` or `{ ok: false, error }`. The date branch retries `raw.replace(' ', 'T')` because some engines reject `"2026-12-08 14:30:00"`.
+
+#### `buildTimestamps(ms, nowMs?)`
+
+```typescript
+export function buildTimestamps(
+  ms: number,
+  nowMs: number = Date.now()
+): FormattedTimestamps
+```
+
+Builds the full display object: `epochSeconds`, `epochMilliseconds`, `localDateTime` (`YYYY-MM-DD HH:mm:ss` from local getters), `utcDateTime` (same shape + ` UTC` suffix), `iso8601` (`Date.toISOString()`), `relative` (English, e.g. `"in 3 hours"` / `"2 days ago"`), and `timeZoneName` (IANA name via `Intl.DateTimeFormat().resolvedOptions().timeZone`).
+
+---
+
+### `useTimestamp` — `src/composables/use-timestamp.ts`
+
+**Signature:**
+
+```typescript
+export function useTimestamp(): {
+  input: Ref<string>
+  unitMode: Ref<UnitMode>                  // 'auto' | 'seconds' | 'milliseconds'
+  now: Ref<number>                         // updates every second via setInterval
+  hasCopied: Ref<boolean>
+  copiedLabel: Ref<string>
+  clockDateTime: ComputedRef<string>       // live "Now" panel local time
+  timeZoneName: ComputedRef<string>
+  epochSecondsNow: ComputedRef<string>
+  epochMillisecondsNow: ComputedRef<string>
+  converted: ComputedRef<FormattedTimestamps | null>
+  detectedKind: ComputedRef<'epoch-seconds' | 'epoch-milliseconds' | 'date' | null>
+  outputRows: ComputedRef<TimestampOutputRow[]>
+  isValid: ComputedRef<boolean>
+  error: ComputedRef<string | null>
+  hasInput: ComputedRef<boolean>
+  copyValue: (value: string, label: string) => Promise<void>
+  useNow: () => void                       // fills input with current epoch seconds
+  clearAll: () => void
+}
+```
+
+**Live relative updates:** `converted` reads `now.value`, and the interval below bumps it every second, so the Relative row refreshes without re-parsing:
+
+```typescript
+onMounted(() => { timer = setInterval(() => { now.value = Date.now() }, 1000) })
+onUnmounted(() => { if (timer) clearInterval(timer) })
+```
+
+---
+
+## 12. Type System Reference
 
 ### `src/types/json.ts`
 
@@ -2763,7 +2883,7 @@ export interface DiffStats { added: number; removed: number; modified: number; e
 
 ---
 
-## 12. Build & Deployment
+## 13. Build & Deployment
 
 ### Development
 
