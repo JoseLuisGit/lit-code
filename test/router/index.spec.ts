@@ -17,10 +17,16 @@ describe('router', () => {
       'regex-tester',
       'jwt-decoder',
       'json-to-typescript',
+      'uuid-generator',
     ]
     for (const path of toolPaths) {
       expect(router.resolve(`/${path}`).name, path).toBe(path)
     }
+  })
+
+  it('loads the UUID Generator view lazily', () => {
+    const route = router.getRoutes().find(route => route.name === 'uuid-generator')
+    expect(typeof route?.components?.default).toBe('function')
   })
 
   it('redirects unknown paths to home via the catch-all', () => {

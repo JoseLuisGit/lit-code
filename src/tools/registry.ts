@@ -12,6 +12,15 @@ export interface Tool {
 
 export const toolRegistry: Tool[] = [
   {
+    id: 'uuid-generator',
+    name: 'UUID Generator',
+    description: 'Generate secure UUID v4 identifiers individually or in batches, and copy results instantly.',
+    icon: 'M4 7h3m4 0h9M4 17h3m4 0h9M7 4v6m10 4v6',
+    iconViewBox: '0 0 24 24',
+    status: 'active',
+    tags: ['uuid', 'random', 'generator'],
+  },
+  {
     id: 'json-viewer',
     name: 'JSON Viewer',
     description: 'Visualize, format, and explore JSON data structures with an interactive tree view.',

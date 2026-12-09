@@ -3,6 +3,14 @@ import { toolRegistry, findTool } from '../../src/tools/registry'
 import { router } from '../../src/router'
 
 describe('toolRegistry', () => {
+  it('makes the UUID Generator discoverable as an active tool', () => {
+    expect(findTool('uuid-generator')).toMatchObject({
+      name: 'UUID Generator',
+      status: 'active',
+      tags: ['uuid', 'random', 'generator'],
+    })
+  })
+
   it('findTool returns the tool for a known id and undefined otherwise', () => {
     expect(findTool('base64')?.name).toBe('Base64')
     expect(findTool('does-not-exist')).toBeUndefined()
