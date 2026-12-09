@@ -11,6 +11,14 @@ describe('toolRegistry', () => {
     })
   })
 
+  it('makes the Cron Explainer discoverable as an active tool', () => {
+    expect(findTool('cron-explainer')).toMatchObject({
+      name: 'Cron Explainer',
+      status: 'active',
+      tags: ['cron', 'schedule', 'time'],
+    })
+  })
+
   it('findTool returns the tool for a known id and undefined otherwise', () => {
     expect(findTool('base64')?.name).toBe('Base64')
     expect(findTool('does-not-exist')).toBeUndefined()

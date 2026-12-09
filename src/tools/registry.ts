@@ -110,6 +110,15 @@ export const toolRegistry: Tool[] = [
     status: 'active',
     tags: ['time', 'unix', 'epoch', 'converter'],
   },
+  {
+    id: 'cron-explainer',
+    name: 'Cron Explainer',
+    description: 'Explain cron expressions in plain English and preview the next run times in local time or UTC.',
+    icon: 'M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z',
+    iconViewBox: '0 0 24 24',
+    status: 'active',
+    tags: ['cron', 'schedule', 'time'],
+  },
 ]
 
 export function findTool(id: string): Tool | undefined {

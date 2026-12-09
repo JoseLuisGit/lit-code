@@ -177,19 +177,22 @@ function parseField(raw: string, spec: CronFieldSpec): CronField {
 }
 
 function buildSchedule(fields: CronFieldOk[]): CronSchedule {
+  const [minute, hour, dom, month, dow] = fields as [
+    CronFieldOk, CronFieldOk, CronFieldOk, CronFieldOk, CronFieldOk,
+  ]
   return {
-    minute: fields[0].values,
-    hour: fields[1].values,
-    dayOfMonth: fields[2].values,
-    month: fields[3].values,
-    dayOfWeek: fields[4].values,
-    isDayOfMonthStarred: fields[2].raw.startsWith('*'),
-    isDayOfWeekStarred: fields[4].raw.startsWith('*'),
+    minute: minute.values,
+    hour: hour.values,
+    dayOfMonth: dom.values,
+    month: month.values,
+    dayOfWeek: dow.values,
+    isDayOfMonthStarred: dom.raw.startsWith('*'),
+    isDayOfWeekStarred: dow.raw.startsWith('*'),
   }
 }
 
 function parseFields(tokens: string[]): CronParseResult {
-  const fields = FIELD_SPECS.map((spec, index) => parseField(tokens[index], spec))
+  const fields = FIELD_SPECS.map((spec, index) => parseField(tokens[index] ?? '', spec))
   const okFields: CronFieldOk[] = []
   for (const field of fields) {
     if (!field.ok) return { ok: false, error: null, fields }
@@ -392,7 +395,7 @@ export function formatRun(ms: number, zone: CronZone): string {
   const d = new Date(ms)
   const pad = (n: number): string => String(n).padStart(2, '0')
   return (
-    `${WEEKDAY_LABELS[view.weekday(d)]} ` +
+    `${WEEKDAY_LABELS[view.weekday(d)] ?? ''} ` +
     `${String(view.year(d)).padStart(4, '0')}-${pad(view.month(d) + 1)}-${pad(view.dayOfMonth(d))} ` +
     `${pad(view.hour(d))}:${pad(view.minute(d))}`
   )
@@ -423,14 +426,14 @@ function ordinal(n: number): string {
 }
 
 function joinList(items: string[]): string {
-  if (items.length === 1) return items[0]
+  if (items.length === 1) return items[0] ?? ''
   if (items.length === 2) return `${items[0]} and ${items[1]}`
   return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`
 }
 
 /** Day name of a day-of-week value; 7 folds to Sunday. */
 function dayName(value: number): string {
-  return DAY_NAMES[value === 7 ? 0 : value]
+  return DAY_NAMES[value === 7 ? 0 : value] ?? ''
 }
 
 /**
@@ -444,7 +447,7 @@ export function describeField(field: CronFieldOk): string {
     case 'minute': {
       if (values.length === 60) return 'every minute'
       if (items.length === 1) {
-        const item = items[0]
+        const item = items[0]!
         const fullSpan = item.start === 0 && item.end === 59
         if (item.step > 1) {
           return fullSpan
@@ -459,7 +462,7 @@ export function describeField(field: CronFieldOk): string {
     case 'hour': {
       if (values.length === 24) return 'every hour'
       if (items.length === 1) {
-        const item = items[0]
+        const item = items[0]!
         const fullSpan = item.start === 0 && item.end === 23
         if (item.step > 1) {
           return fullSpan
@@ -474,7 +477,7 @@ export function describeField(field: CronFieldOk): string {
     case 'dayOfMonth': {
       if (values.length === 31) return 'every day'
       if (items.length === 1) {
-        const item = items[0]
+        const item = items[0]!
         if (item.step > 1) return `every ${ordinal(item.step)} day`
         if (item.start === item.end) return `day ${item.start}`
         return `days ${item.start} through ${item.end}`
@@ -483,15 +486,16 @@ export function describeField(field: CronFieldOk): string {
     }
     case 'month': {
       if (values.length === 12) return 'every month'
-      if (items.length === 1 && items[0].step === 1 && items[0].start < items[0].end) {
-        return `${MONTH_NAMES[items[0].start - 1]} through ${MONTH_NAMES[items[0].end - 1]}`
+      const first = items[0]
+      if (items.length === 1 && first && first.step === 1 && first.start < first.end) {
+        return `${MONTH_NAMES[first.start - 1] ?? ''} through ${MONTH_NAMES[first.end - 1] ?? ''}`
       }
-      return values.map(v => MONTH_NAMES[v - 1]).join(', ')
+      return values.map(v => MONTH_NAMES[v - 1] ?? '').join(', ')
     }
     case 'dayOfWeek': {
       if (values.length === 7) return 'every day'
       if (items.length === 1) {
-        const item = items[0]
+        const item = items[0]!
         if (item.step > 1) return `every ${ordinal(item.step)} day of the week`
         if (item.start === item.end) return dayName(item.start)
         return `${dayName(item.start)} through ${dayName(item.end)}`
@@ -504,7 +508,7 @@ export function describeField(field: CronFieldOk): string {
 /** Hour phrase used after a minute-only restriction, e.g. "between 09:00 and 17:59". */
 function hourClause(hour: CronFieldOk): string {
   if (hour.items.length === 1) {
-    const item = hour.items[0]
+    const item = hour.items[0]!
     if (item.step === 1) {
       return item.start === item.end
         ? `at ${pad2(item.start)}:00`
@@ -520,7 +524,7 @@ function hourClause(hour: CronFieldOk): string {
 /** Day-of-month phrase without the leading "on", e.g. "every 2nd day of the month". */
 function domPhrase(dom: CronFieldOk): string {
   if (dom.items.length === 1) {
-    const item = dom.items[0]
+    const item = dom.items[0]!
     if (item.step > 1) return `every ${ordinal(item.step)} day of the month`
     if (item.start === item.end) return `day ${item.start} of the month`
     return `days ${item.start} through ${item.end} of the month`
@@ -531,7 +535,7 @@ function domPhrase(dom: CronFieldOk): string {
 /** Day-of-week phrase without articles, e.g. "Monday through Friday". */
 function dayNamePhrase(dow: CronFieldOk): string {
   if (dow.items.length === 1) {
-    const item = dow.items[0]
+    const item = dow.items[0]!
     if (item.step > 1) return `every ${ordinal(item.step)} day of the week`
     if (item.start === item.end) return dayName(item.start)
     return `${dayName(item.start)} through ${dayName(item.end)}`
@@ -545,7 +549,10 @@ function dayNamePhrase(dow: CronFieldOk): string {
  * OR otherwise) decides how the two day fields are combined.
  */
 export function describeCron(result: CronParseSuccess): CronDescription {
-  const [minute, hour, dom, month, dow] = result.fields
+  // A successful parse always carries exactly five ok fields, in order.
+  const [minute, hour, dom, month, dow] = result.fields as [
+    CronFieldOk, CronFieldOk, CronFieldOk, CronFieldOk, CronFieldOk,
+  ]
 
   const minuteSingle = minute.values.length === 1
   const minuteFull = minute.values.length === 60
@@ -559,13 +566,13 @@ export function describeCron(result: CronParseSuccess): CronDescription {
   // Time phrase.
   let timePhrase: string
   if (exactTime) {
-    timePhrase = `At ${pad2(hour.values[0])}:${pad2(minute.values[0])}`
+    timePhrase = `At ${pad2(hour.values[0]!)}:${pad2(minute.values[0]!)}`
   } else if (minuteSingle) {
     timePhrase = `At minute ${minute.values[0]} ${hourFull ? 'past every hour' : hourClause(hour)}`
   } else if (minuteFull) {
     timePhrase = hourFull ? 'Every minute' : `Every minute, ${hourClause(hour)}`
   } else if (minute.items.length === 1) {
-    const item = minute.items[0]
+    const item = minute.items[0]!
     const span = item.start === 0 && item.end === 59
       ? ''
       : ` from :${pad2(item.start)} to :${pad2(item.end)}`

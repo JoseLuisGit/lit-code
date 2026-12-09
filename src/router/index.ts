@@ -62,6 +62,11 @@ const routes: RouteRecordRaw[] = [
     component: () => import('../views/UuidGeneratorView.vue'),
   },
   {
+    path: '/cron-explainer',
+    name: 'cron-explainer',
+    component: () => import('../views/CronView.vue'),
+  },
+  {
     path: '/:pathMatch(.*)*',
     redirect: '/',
   },

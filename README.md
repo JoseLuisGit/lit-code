@@ -56,6 +56,13 @@ A collection of developer tools built with Vue 3, TypeScript, and Tailwind CSS. 
 - Built-in example tokens (valid, expired, not-yet, no-expiry, UTF-8)
 - Note: the signature is **not verified** — this tool decodes tokens for inspection only
 
+### Cron Explainer
+- Parses a standard 5-field cron expression live, plus `@yearly`/`@annually`/`@monthly`/`@weekly`/`@daily`/`@midnight`/`@hourly` macros
+- Plain-English summary with a per-field breakdown table; every invalid field is reported at once
+- Next 10 run times in local time or UTC (Local | UTC toggle), with a relative hint on the first run
+- Handles the Vixie day-of-month/day-of-week OR rule with an explanatory note, and DST-aware local schedules (skipped times do not run)
+- Copy the description to the clipboard with confirmation; built-in example expressions
+
 ### Timestamp Converter
 - Live "Now" panel with a clock ticking every second and copyable epoch seconds / milliseconds
 - Bidirectional conversion in one input: paste an epoch (s or ms) or a date string (`2026-12-08 14:30` or ISO 8601)
@@ -102,12 +109,14 @@ App.vue                            # Thin shell — gradient bg + <Transition> r
 ├── views/JwtDecoderView.vue       # JWT Decoder tool
 ├── views/RegexTesterView.vue      # Regex Tester tool
 ├── views/TimestampView.vue        # Timestamp Converter tool
+├── views/CronView.vue             # Cron Explainer tool
 └── views/UuidGeneratorView.vue    # UUID Generator tool
 
 tools/registry.ts                  # Central tool registry (id, name, status, tags)
 types/regex.ts                     # Regex Tester type definitions
 types/jwt.ts                       # JWT Decoder type definitions
 types/timestamp.ts                 # Timestamp Converter type definitions
+types/cron.ts                      # Cron Explainer type definitions
 utils/text-diff.ts                 # Pure LCS diff algorithm (no Vue, no DOM)
 utils/base64.ts                    # Pure Base64 encode/decode utilities
 utils/color-utils.ts               # Pure color math: HEX↔RGB↔HSL + palette generators
@@ -117,6 +126,8 @@ utils/regex-examples.ts            # Built-in regex example library
 utils/jwt.ts                       # Pure JWT base64url decode + claim analysis
 utils/jwt-examples.ts              # Built-in JWT example tokens
 utils/timestamp.ts                 # Pure epoch parsing, unit detection and date formatting
+utils/cron.ts                      # Pure cron parser, next-run scheduler and English describer
+utils/cron-examples.ts             # Built-in cron example expressions
 utils/uuid.ts                      # UUID quantity validation and batch generation
 composables/use-text-diff.ts       # Reactive diff state and navigation
 composables/use-base64.ts          # Reactive Base64 encode/decode state
@@ -124,6 +135,7 @@ composables/use-color-palette.ts   # Reactive color picker and palette state
 composables/use-regex-tester.ts    # Reactive regex testing state
 composables/use-jwt.ts             # Reactive JWT decode state with live clock
 composables/use-timestamp.ts       # Reactive timestamp conversion state with live relative output
+composables/use-cron.ts            # Reactive cron parsing, run preview and copy lifecycle
 composables/use-uuid-generator.ts  # UUID generation, clipboard and confirmation lifecycle
 composables/use-theme.ts           # 5-theme system with localStorage persistence
 components/ToolHeader.vue          # Reusable header with back button + ThemeSelector
