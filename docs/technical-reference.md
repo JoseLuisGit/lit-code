@@ -30,6 +30,7 @@
 9. [Regex Tester Tool](#9-regex-tester-tool)
 10. [JWT Decoder Tool](#10-jwt-decoder-tool)
 11. [Timestamp Converter Tool](#11-timestamp-converter-tool)
+11a. [UUID Generator Tool](#uuid-generator-tool)
 12. [Type System Reference](#12-type-system-reference)
 13. [Build & Deployment](#13-build--deployment)
 
@@ -367,6 +368,7 @@ src/
 | Regex Tester | `regex-tester` | Test regex with live match highlighting and code snippet generation |
 | JWT Decoder | `jwt-decoder` | Decode and inspect JSON Web Tokens with expiry status |
 | Timestamp Converter | `timestamp` | Bidirectional Unix epoch ↔ date conversion with auto-detection and live relative output |
+| UUID Generator | `uuid-generator` | Local UUID v4 generation, batches of 1–1,000 and clipboard copy |
 
 ---
 
@@ -2641,6 +2643,32 @@ export function useTimestamp(): {
 onMounted(() => { timer = setInterval(() => { now.value = Date.now() }, 1000) })
 onUnmounted(() => { if (timer) clearInterval(timer) })
 ```
+
+---
+
+## UUID Generator Tool
+
+Route: `#/uuid-generator`. Registered as `uuid-generator` in the tool registry; HomeView discovers it automatically.
+
+```
+UuidGeneratorView.vue
+    → useUuidGenerator()
+        → generateUuids(count)
+            → globalThis.crypto.randomUUID()
+    → navigator.clipboard.writeText(text)
+```
+
+### Generation
+
+`src/utils/uuid.ts` exposes `generateUuids(count: number): string[]` and `MAX_UUID_COUNT = 1000`. The count must be an integer between 1 and 1,000. The utility calls Web Crypto once per UUID and returns the complete batch only after every call succeeds. A missing or incompatible API produces an actionable error; there is no `Math.random` fallback. UUID v4 values are lowercase with standard hyphens. Random collisions are extremely unlikely but not mathematically impossible.
+
+### Reactive State
+
+`src/composables/use-uuid-generator.ts` exposes `quantity: Ref<string>` (initial `'10'`), `uuids: Ref<string[]>`, `error`, `copyStatus`, `generateOne()`, `generateBatch()`, `copyUuid(index)` and `copyAll()`. Generation replaces the previous list atomically; failures preserve it. The view binds the input with `:value` / `@input` rather than `v-model`, which would coerce a number input into a numeric value and hide invalid text before validation.
+
+Copy uses `navigator.clipboard.writeText`. Individual UUIDs are copied alone; the batch uses newline separators without a trailing newline. Confirmations expire after two seconds. Only the latest action may publish feedback, and unmount cancels the timer and invalidates pending copy results. Clipboard rejections and missing APIs are handled without unhandled promise rejections. Clipboard access depends on browser support and permissions, typically requiring HTTPS or localhost.
+
+UUIDs and history are kept only in memory for the current view instance. There is no server request, UUID storage, download or additional dependency. The list has a bounded scrollable area and wrapping UUID text for narrow screens.
 
 ---
 

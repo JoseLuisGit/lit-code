@@ -57,6 +57,11 @@ const routes: RouteRecordRaw[] = [
     component: () => import('../views/TimestampView.vue'),
   },
   {
+    path: '/uuid-generator',
+    name: 'uuid-generator',
+    component: () => import('../views/UuidGeneratorView.vue'),
+  },
+  {
     path: '/:pathMatch(.*)*',
     redirect: '/',
   },

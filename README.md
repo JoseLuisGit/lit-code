@@ -4,6 +4,11 @@ A collection of developer tools built with Vue 3, TypeScript, and Tailwind CSS. 
 
 ## Tools
 
+### UUID Generator
+- Generate UUID v4 individually or in batches of 1–1,000 using the browser's Web Crypto API
+- Copy individual identifiers or the entire list, one UUID per line
+- Local generation, with no history or persistence between sessions
+
 ### JSON Viewer
 - Real-time JSON validation with error messages
 - Expandable/collapsible tree view with color-coded types
@@ -94,9 +99,10 @@ App.vue                            # Thin shell — gradient bg + <Transition> r
 ├── views/Base64View.vue           # Base64 Encoder / Decoder tool
 ├── views/UrlEncoderView.vue      # URL Encoder/Decoder tool
 ├── views/ColorPaletteView.vue     # Color Palette tool
-├── views/RegexTesterView.vue      # Regex Tester tool
 ├── views/JwtDecoderView.vue       # JWT Decoder tool
-└── views/TimestampView.vue        # Timestamp Converter tool
+├── views/RegexTesterView.vue      # Regex Tester tool
+├── views/TimestampView.vue        # Timestamp Converter tool
+└── views/UuidGeneratorView.vue    # UUID Generator tool
 
 tools/registry.ts                  # Central tool registry (id, name, status, tags)
 types/regex.ts                     # Regex Tester type definitions
@@ -111,12 +117,14 @@ utils/regex-examples.ts            # Built-in regex example library
 utils/jwt.ts                       # Pure JWT base64url decode + claim analysis
 utils/jwt-examples.ts              # Built-in JWT example tokens
 utils/timestamp.ts                 # Pure epoch parsing, unit detection and date formatting
+utils/uuid.ts                      # UUID quantity validation and batch generation
 composables/use-text-diff.ts       # Reactive diff state and navigation
 composables/use-base64.ts          # Reactive Base64 encode/decode state
 composables/use-color-palette.ts   # Reactive color picker and palette state
 composables/use-regex-tester.ts    # Reactive regex testing state
 composables/use-jwt.ts             # Reactive JWT decode state with live clock
 composables/use-timestamp.ts       # Reactive timestamp conversion state with live relative output
+composables/use-uuid-generator.ts  # UUID generation, clipboard and confirmation lifecycle
 composables/use-theme.ts           # 5-theme system with localStorage persistence
 components/ToolHeader.vue          # Reusable header with back button + ThemeSelector
 ```
