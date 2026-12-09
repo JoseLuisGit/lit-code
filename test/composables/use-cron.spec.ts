@@ -205,6 +205,19 @@ describe('useCron — copy and lifecycle', () => {
     expect(cron.error.value).toBe('Could not copy to the clipboard.')
   })
 
+  it('drops a stale clipboard error once the expression changes', async () => {
+    // given
+    stubClipboard().writeText.mockRejectedValue(new Error('Permission denied'))
+    const { result: cron } = withLifecycle(useCron)
+    cron.input.value = '0 9 * * *'
+    await cron.copySummary()
+    // when
+    cron.input.value = '0 25 * * *'
+    cron.input.value = '0 9 * * *'
+    // then
+    expect(cron.error.value).toBeNull()
+  })
+
   it('clears a pending confirmation on unmount', async () => {
     // given
     stubClipboard()

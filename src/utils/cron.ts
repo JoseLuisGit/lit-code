@@ -230,7 +230,7 @@ function parseMacro(trimmed: string, tokenCount: number): CronParseResult {
  */
 export function parseCron(input: string): CronParseResult {
   const trimmed = input.trim()
-  const tokens = trimmed.split(/\s+/)
+  const tokens = trimmed === '' ? [] : trimmed.split(/\s+/)
 
   if (trimmed.startsWith('@')) {
     return parseMacro(trimmed, tokens.length)
@@ -344,20 +344,18 @@ export function nextRuns(
   let lastWall = -Infinity
 
   while (runs.length < count && t.getTime() < horizon) {
+    const before = t.getTime()
+    const hour = view.hour(t)
+    const minute = view.minute(t)
     if (!schedule.month.includes(view.month(t) + 1)) {
       // Jump to the 1st of the next month at 00:00 (month 12 overflows to January).
       view.setMonthAndDay(t, view.year(t), view.month(t) + 1, 1)
       view.setTime(t, 0, 0)
-      continue
-    }
-    if (!dayMatches(schedule, t, view)) {
+    } else if (!dayMatches(schedule, t, view)) {
       // Jump to the next day at 00:00 (day overflow resolves into the next month).
       view.setMonthAndDay(t, view.year(t), view.month(t), view.dayOfMonth(t) + 1)
       view.setTime(t, 0, 0)
-      continue
-    }
-    const hour = view.hour(t)
-    if (!schedule.hour.includes(hour)) {
+    } else if (!schedule.hour.includes(hour)) {
       const nextHour = schedule.hour.find(h => h > hour)
       if (nextHour !== undefined) {
         view.setTime(t, nextHour, 0)
@@ -365,25 +363,22 @@ export function nextRuns(
         view.setMonthAndDay(t, view.year(t), view.month(t), view.dayOfMonth(t) + 1)
         view.setTime(t, 0, 0)
       }
-      continue
-    }
-    const minute = view.minute(t)
-    if (!schedule.minute.includes(minute)) {
+    } else if (!schedule.minute.includes(minute)) {
       const nextMinute = schedule.minute.find(m => m > minute)
-      if (nextMinute !== undefined) {
-        view.setTime(t, hour, nextMinute)
-      } else {
-        // Hour 23 overflows into the next day.
-        view.setTime(t, hour + 1, 0)
+      // Hour 23 overflows into the next day.
+      if (nextMinute !== undefined) view.setTime(t, hour, nextMinute)
+      else view.setTime(t, hour + 1, 0)
+    } else {
+      const key = wallKeyOf(t, view)
+      if (key > lastWall) {
+        runs.push(t.getTime())
+        lastWall = key
       }
-      continue
+      t = new Date(before + 60_000)
     }
-    const key = wallKeyOf(t, view)
-    if (key > lastWall) {
-      runs.push(t.getTime())
-      lastWall = key
-    }
-    t = new Date(t.getTime() + 60_000)
+    // A local setter resolves a repeated (fall-back) wall time to its earlier
+    // occurrence, which can move `t` backwards; always make forward progress.
+    if (t.getTime() <= before) t = new Date(before + 60_000)
   }
 
   return { runs, isExhausted: runs.length < count }
@@ -478,7 +473,11 @@ export function describeField(field: CronFieldOk): string {
       if (values.length === 31) return 'every day'
       if (items.length === 1) {
         const item = items[0]!
-        if (item.step > 1) return `every ${ordinal(item.step)} day`
+        if (item.step > 1) {
+          return item.start === 1 && item.end === 31
+            ? `every ${ordinal(item.step)} day`
+            : `days ${joinList(values.map(String))}`
+        }
         if (item.start === item.end) return `day ${item.start}`
         return `days ${item.start} through ${item.end}`
       }
@@ -496,7 +495,7 @@ export function describeField(field: CronFieldOk): string {
       if (values.length === 7) return 'every day'
       if (items.length === 1) {
         const item = items[0]!
-        if (item.step > 1) return `every ${ordinal(item.step)} day of the week`
+        if (item.step > 1) return joinList(values.map(v => `${dayName(v)}s`))
         if (item.start === item.end) return dayName(item.start)
         return `${dayName(item.start)} through ${dayName(item.end)}`
       }
@@ -505,14 +504,12 @@ export function describeField(field: CronFieldOk): string {
   }
 }
 
-/** Hour phrase used after a minute-only restriction, e.g. "between 09:00 and 17:59". */
+/** Hour phrase used after a minute restriction, e.g. "between 09:00 and 17:59". */
 function hourClause(hour: CronFieldOk): string {
   if (hour.items.length === 1) {
     const item = hour.items[0]!
     if (item.step === 1) {
-      return item.start === item.end
-        ? `at ${pad2(item.start)}:00`
-        : `between ${pad2(item.start)}:00 and ${pad2(item.end)}:59`
+      return `between ${pad2(item.start)}:00 and ${pad2(item.end)}:59`
     }
     if (item.start === 0 && item.end === 23) {
       return `past every ${ordinal(item.step)} hour`
@@ -525,9 +522,10 @@ function hourClause(hour: CronFieldOk): string {
 function domPhrase(dom: CronFieldOk): string {
   if (dom.items.length === 1) {
     const item = dom.items[0]!
-    if (item.step > 1) return `every ${ordinal(item.step)} day of the month`
-    if (item.start === item.end) return `day ${item.start} of the month`
-    return `days ${item.start} through ${item.end} of the month`
+    const fullSpan = item.start === 1 && item.end === 31
+    if (item.step > 1 && fullSpan) return `every ${ordinal(item.step)} day of the month`
+    if (item.step === 1 && item.start === item.end) return `day ${item.start} of the month`
+    if (item.step === 1) return `days ${item.start} through ${item.end} of the month`
   }
   return `days ${joinList(dom.values.map(String))} of the month`
 }
@@ -536,9 +534,8 @@ function domPhrase(dom: CronFieldOk): string {
 function dayNamePhrase(dow: CronFieldOk): string {
   if (dow.items.length === 1) {
     const item = dow.items[0]!
-    if (item.step > 1) return `every ${ordinal(item.step)} day of the week`
-    if (item.start === item.end) return dayName(item.start)
-    return `${dayName(item.start)} through ${dayName(item.end)}`
+    if (item.step === 1 && item.start === item.end) return dayName(item.start)
+    if (item.step === 1) return `${dayName(item.start)} through ${dayName(item.end)}`
   }
   return joinList(dow.values.map(v => `${dayName(v)}s`))
 }
@@ -579,8 +576,8 @@ export function describeCron(result: CronParseSuccess): CronDescription {
     const every = item.step === 1 ? 'Every minute' : `Every ${item.step} minutes`
     timePhrase = hourFull ? `${every}${span}` : `${every}${span}, ${hourClause(hour)}`
   } else {
-    const listed = `At minutes ${minute.values.join(', ')} past every hour`
-    timePhrase = hourFull ? listed : `${listed} ${hourClause(hour)}`
+    const minutes = `At minutes ${joinList(minute.values.map(String))}`
+    timePhrase = hourFull ? `${minutes} past every hour` : `${minutes} past the hour, ${hourClause(hour)}`
   }
 
   // Day phrase + either-or note.
@@ -598,7 +595,9 @@ export function describeCron(result: CronParseSuccess): CronDescription {
     } else if (dowAlways) {
       dayText = `on ${domPhrase(dom)}`
     } else {
-      const article = dow.values.length === 1 ? `a ${dayNamePhrase(dow)}` : dayNamePhrase(dow)
+      const article = dow.values.length === 1
+        ? `a ${dayNamePhrase(dow)}`
+        : `a ${joinList(dow.values.map(dayName)).replace(/ and (\w+)$/, ' or $1')}`
       dayText = `on ${domPhrase(dom)} if it is also ${article}`
     }
   } else if (domAlways || dowAlways) {

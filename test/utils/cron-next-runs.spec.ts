@@ -200,6 +200,32 @@ describe('nextRuns — local mode (America/New_York)', () => {
     ])
   })
 
+  it('terminates and publishes minute 59 once across the fall-back', () => {
+    // given
+    const from = Date.UTC(2027, 10, 7, 4, 0) // 2027-11-07 00:00 EDT
+    // when
+    const result = nextRuns(scheduleOf('59 * * * *'), from, 4, 'local')
+    // then
+    expect(result.runs).toEqual([
+      Date.UTC(2027, 10, 7, 4, 59), // 00:59 EDT
+      Date.UTC(2027, 10, 7, 5, 59), // 01:59 EDT — the repeated 01:59 EST is skipped
+      Date.UTC(2027, 10, 7, 7, 59), // 02:59 EST
+      Date.UTC(2027, 10, 7, 8, 59), // 03:59 EST
+    ])
+  })
+
+  it('terminates for a daily minute-59 schedule inside the repeated hour', () => {
+    // given
+    const from = Date.UTC(2027, 10, 6, 12, 0)
+    // when
+    const result = nextRuns(scheduleOf('59 1 * * *'), from, 2, 'local')
+    // then
+    expect(result.runs).toEqual([
+      Date.UTC(2027, 10, 7, 5, 59), // 2027-11-07 01:59 EDT, the first occurrence
+      Date.UTC(2027, 10, 8, 6, 59), // 2027-11-08 01:59 EST
+    ])
+  })
+
   it('formats a run with local wall-clock parts', () => {
     // given
     const ms = Date.UTC(2026, 11, 14, 14, 0) // 09:00 EST

@@ -45,7 +45,11 @@ export function useCron(): UseCron {
 
   watch(
     [input, zone],
-    () => { nowMs.value = Date.now() },
+    () => {
+      nowMs.value = Date.now()
+      beginAction()
+      error.value = null
+    },
     { flush: 'sync', immediate: true },
   )
 

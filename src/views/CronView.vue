@@ -226,6 +226,8 @@ const zoneOptions: { value: CronZone; label: string }[] = [
 
             <!-- Zone toggle -->
             <div
+              role="group"
+              aria-label="Time zone for next runs"
               class="inline-flex rounded-lg p-0.5 gap-0.5 transition-colors duration-300 flex-shrink-0"
               :class="isDarkTheme ? 'bg-white/10' : 'bg-black/5'"
             >

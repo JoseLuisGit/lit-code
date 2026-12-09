@@ -84,6 +84,26 @@ describe('describeCron — summaries', () => {
   })
 })
 
+describe('describeCron — single hour, lists and stepped days', () => {
+  it.each([
+    ['* 9 * * *', 'Every minute, between 09:00 and 09:59.'],
+    ['*/15 9 * * *', 'Every 15 minutes, between 09:00 and 09:59.'],
+    ['0,30 9 * * *', 'At minutes 0 and 30 past the hour, between 09:00 and 09:59.'],
+    ['0,30 * * * *', 'At minutes 0 and 30 past every hour.'],
+    ['0 0 10-20/2 * *', 'At 00:00 on days 10, 12, 14, 16, 18 and 20 of the month.'],
+    ['0 0 * * 1-5/2', 'At 00:00 on Mondays, Wednesdays and Fridays.'],
+    ['0 0 * * */2', 'At 00:00 on Sundays, Tuesdays, Thursdays and Saturdays.'],
+    ['0 0 1 * */2', 'At 00:00 on day 1 of the month if it is also a Sunday, Tuesday, Thursday or Saturday.'],
+  ])('describes %s', (expression, expected) => {
+    // given
+    const parsed = successOf(expression)
+    // when
+    const description = describeCron(parsed)
+    // then
+    expect(description.summary).toBe(expected)
+  })
+})
+
 describe('describeField — meanings', () => {
   it('describes every field of a business-hours schedule', () => {
     // given
