@@ -149,6 +149,28 @@ describe('useUuidGenerator — clipboard and lifecycle', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
+  it('clears a previous generation error after a successful copy', async () => {
+    const { result: generator } = withLifecycle(useUuidGenerator)
+    generator.generateOne()
+    generator.quantity.value = '0'
+    generator.generateBatch()
+    expect(generator.error.value).not.toBeNull()
+    stubClipboard()
+    await generator.copyAll()
+    expect(generator.copyStatus.value).toBe('All UUIDs copied.')
+    expect(generator.error.value).toBeNull()
+  })
+
+  it('clears a previous copy confirmation after successful generation', async () => {
+    stubClipboard()
+    const { result: generator } = withLifecycle(useUuidGenerator)
+    generator.generateOne()
+    await generator.copyAll()
+    expect(generator.copyStatus.value).toBe('All UUIDs copied.')
+    generator.generateOne()
+    expect(generator.copyStatus.value).toBeNull()
+  })
+
   it('cancels an active confirmation on unmount', async () => {
     stubClipboard()
     const { result: generator, unmount } = withLifecycle(useUuidGenerator)

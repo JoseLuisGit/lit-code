@@ -48,6 +48,8 @@ const secondaryBtn = computed(() => [
           <input
             id="uuid-quantity"
             :value="quantity"
+            :aria-invalid="error !== null"
+            aria-describedby="uuid-error"
             @input="quantity = ($event.target as HTMLInputElement).value"
             type="number"
             min="1"
@@ -73,7 +75,7 @@ const secondaryBtn = computed(() => [
           Copy all
         </button>
       </div>
-      <p role="alert" class="text-sm text-red-500 empty:hidden">{{ error }}</p>
+      <p id="uuid-error" role="alert" class="text-sm text-red-500 empty:hidden">{{ error }}</p>
       <p role="status" aria-live="polite" aria-atomic="true" class="text-sm" :class="isDarkTheme ? 'text-green-300' : 'text-green-700'" aria-label="Copy status">{{ copyStatus }}</p>
 
       <section v-if="uuids.length" :aria-label="`Generated UUIDs (${uuids.length})`" class="flex flex-col gap-3">

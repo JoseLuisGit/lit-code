@@ -50,6 +50,7 @@ export function useUuidGenerator() {
     try {
       await navigator.clipboard.writeText(value)
       if (disposed || currentAction !== actionId) return
+      error.value = null
       copyStatus.value = confirmation
       copyTimer = setTimeout(() => {
         copyTimer = null
