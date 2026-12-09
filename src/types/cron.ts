@@ -62,3 +62,19 @@ export interface CronRunsResult {
   /** True when the 5-year horizon was reached before `count` runs were found. */
   isExhausted: boolean
 }
+
+export interface CronDescription {
+  summary: string
+  /** Set only when the OR day rule applies. */
+  dayRuleNote: string | null
+}
+
+export interface CronBreakdownRow {
+  name: CronFieldName
+  /** Display label from CRON_FIELD_LABELS. */
+  label: string
+  raw: string
+  /** null when the field failed. */
+  meaning: string | null
+  error: string | null
+}

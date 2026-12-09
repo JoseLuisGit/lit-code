@@ -1,9 +1,12 @@
 import type {
+  CronBreakdownRow,
+  CronDescription,
   CronField,
   CronFieldItem,
   CronFieldName,
   CronFieldOk,
   CronParseResult,
+  CronParseSuccess,
   CronRunsResult,
   CronSchedule,
   CronZone,
@@ -393,4 +396,239 @@ export function formatRun(ms: number, zone: CronZone): string {
     `${String(view.year(d)).padStart(4, '0')}-${pad(view.month(d) + 1)}-${pad(view.dayOfMonth(d))} ` +
     `${pad(view.hour(d))}:${pad(view.minute(d))}`
   )
+}
+
+// --- English description ---------------------------------------------------------
+
+const MONTH_NAMES = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+]
+
+const DAY_NAMES = [
+  'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday',
+]
+
+function pad2(n: number): string {
+  return String(n).padStart(2, '0')
+}
+
+function ordinal(n: number): string {
+  const last = n % 10
+  const lastTwo = n % 100
+  if (last === 1 && lastTwo !== 11) return `${n}st`
+  if (last === 2 && lastTwo !== 12) return `${n}nd`
+  if (last === 3 && lastTwo !== 13) return `${n}rd`
+  return `${n}th`
+}
+
+function joinList(items: string[]): string {
+  if (items.length === 1) return items[0]
+  if (items.length === 2) return `${items[0]} and ${items[1]}`
+  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`
+}
+
+/** Day name of a day-of-week value; 7 folds to Sunday. */
+function dayName(value: number): string {
+  return DAY_NAMES[value === 7 ? 0 : value]
+}
+
+/**
+ * One field's plain-English meaning, built from `items` (not `values`) so
+ * ranges and steps read as typed.
+ */
+export function describeField(field: CronFieldOk): string {
+  const { name, items, values } = field
+
+  switch (name) {
+    case 'minute': {
+      if (values.length === 60) return 'every minute'
+      if (items.length === 1) {
+        const item = items[0]
+        const fullSpan = item.start === 0 && item.end === 59
+        if (item.step > 1) {
+          return fullSpan
+            ? `every ${item.step} minutes`
+            : `every ${item.step} minutes from :${pad2(item.start)} to :${pad2(item.end)}`
+        }
+        if (item.start === item.end) return `at minute ${item.start}`
+        return fullSpan ? 'every minute' : `every minute from :${pad2(item.start)} to :${pad2(item.end)}`
+      }
+      return `at minutes ${values.join(', ')}`
+    }
+    case 'hour': {
+      if (values.length === 24) return 'every hour'
+      if (items.length === 1) {
+        const item = items[0]
+        const fullSpan = item.start === 0 && item.end === 23
+        if (item.step > 1) {
+          return fullSpan
+            ? `every ${ordinal(item.step)} hour`
+            : `every ${ordinal(item.step)} hour between ${pad2(item.start)}:00 and ${pad2(item.end)}:59`
+        }
+        if (item.start === item.end) return `at ${pad2(item.start)}:00`
+        return `${pad2(item.start)} through ${pad2(item.end)}`
+      }
+      return `at ${joinList(values.map(v => `${pad2(v)}:00`))}`
+    }
+    case 'dayOfMonth': {
+      if (values.length === 31) return 'every day'
+      if (items.length === 1) {
+        const item = items[0]
+        if (item.step > 1) return `every ${ordinal(item.step)} day`
+        if (item.start === item.end) return `day ${item.start}`
+        return `days ${item.start} through ${item.end}`
+      }
+      return `days ${joinList(values.map(String))}`
+    }
+    case 'month': {
+      if (values.length === 12) return 'every month'
+      if (items.length === 1 && items[0].step === 1 && items[0].start < items[0].end) {
+        return `${MONTH_NAMES[items[0].start - 1]} through ${MONTH_NAMES[items[0].end - 1]}`
+      }
+      return values.map(v => MONTH_NAMES[v - 1]).join(', ')
+    }
+    case 'dayOfWeek': {
+      if (values.length === 7) return 'every day'
+      if (items.length === 1) {
+        const item = items[0]
+        if (item.step > 1) return `every ${ordinal(item.step)} day of the week`
+        if (item.start === item.end) return dayName(item.start)
+        return `${dayName(item.start)} through ${dayName(item.end)}`
+      }
+      return joinList(values.map(v => `${dayName(v)}s`))
+    }
+  }
+}
+
+/** Hour phrase used after a minute-only restriction, e.g. "between 09:00 and 17:59". */
+function hourClause(hour: CronFieldOk): string {
+  if (hour.items.length === 1) {
+    const item = hour.items[0]
+    if (item.step === 1) {
+      return item.start === item.end
+        ? `at ${pad2(item.start)}:00`
+        : `between ${pad2(item.start)}:00 and ${pad2(item.end)}:59`
+    }
+    if (item.start === 0 && item.end === 23) {
+      return `past every ${ordinal(item.step)} hour`
+    }
+  }
+  return `at ${joinList(hour.values.map(v => `${pad2(v)}:00`))}`
+}
+
+/** Day-of-month phrase without the leading "on", e.g. "every 2nd day of the month". */
+function domPhrase(dom: CronFieldOk): string {
+  if (dom.items.length === 1) {
+    const item = dom.items[0]
+    if (item.step > 1) return `every ${ordinal(item.step)} day of the month`
+    if (item.start === item.end) return `day ${item.start} of the month`
+    return `days ${item.start} through ${item.end} of the month`
+  }
+  return `days ${joinList(dom.values.map(String))} of the month`
+}
+
+/** Day-of-week phrase without articles, e.g. "Monday through Friday". */
+function dayNamePhrase(dow: CronFieldOk): string {
+  if (dow.items.length === 1) {
+    const item = dow.items[0]
+    if (item.step > 1) return `every ${ordinal(item.step)} day of the week`
+    if (item.start === item.end) return dayName(item.start)
+    return `${dayName(item.start)} through ${dayName(item.end)}`
+  }
+  return joinList(dow.values.map(v => `${dayName(v)}s`))
+}
+
+/**
+ * Builds the one-sentence explanation of a parsed expression. Times are
+ * 24-hour HH:mm; the Vixie day rule (AND when either day field is starred,
+ * OR otherwise) decides how the two day fields are combined.
+ */
+export function describeCron(result: CronParseSuccess): CronDescription {
+  const [minute, hour, dom, month, dow] = result.fields
+
+  const minuteSingle = minute.values.length === 1
+  const minuteFull = minute.values.length === 60
+  const hourSingle = hour.values.length === 1
+  const hourFull = hour.values.length === 24
+  const domAlways = dom.values.length === 31
+  const dowAlways = dow.values.length === 7
+  const monthFull = month.values.length === 12
+  const exactTime = minuteSingle && hourSingle
+
+  // Time phrase.
+  let timePhrase: string
+  if (exactTime) {
+    timePhrase = `At ${pad2(hour.values[0])}:${pad2(minute.values[0])}`
+  } else if (minuteSingle) {
+    timePhrase = `At minute ${minute.values[0]} ${hourFull ? 'past every hour' : hourClause(hour)}`
+  } else if (minuteFull) {
+    timePhrase = hourFull ? 'Every minute' : `Every minute, ${hourClause(hour)}`
+  } else if (minute.items.length === 1) {
+    const item = minute.items[0]
+    const span = item.start === 0 && item.end === 59
+      ? ''
+      : ` from :${pad2(item.start)} to :${pad2(item.end)}`
+    const every = item.step === 1 ? 'Every minute' : `Every ${item.step} minutes`
+    timePhrase = hourFull ? `${every}${span}` : `${every}${span}, ${hourClause(hour)}`
+  } else {
+    const listed = `At minutes ${minute.values.join(', ')} past every hour`
+    timePhrase = hourFull ? listed : `${listed} ${hourClause(hour)}`
+  }
+
+  // Day phrase + either-or note.
+  let dayText = ''
+  let dayRuleNote: string | null = null
+  const domStarred = result.schedule.isDayOfMonthStarred
+  const dowStarred = result.schedule.isDayOfWeekStarred
+
+  if (domStarred || dowStarred) {
+    // Vixie AND rule: both day sets must match.
+    if (domAlways && dowAlways) {
+      dayText = exactTime ? 'every day' : ''
+    } else if (domAlways) {
+      dayText = `${exactTime ? 'on ' : ''}${dayNamePhrase(dow)}`
+    } else if (dowAlways) {
+      dayText = `on ${domPhrase(dom)}`
+    } else {
+      const article = dow.values.length === 1 ? `a ${dayNamePhrase(dow)}` : dayNamePhrase(dow)
+      dayText = `on ${domPhrase(dom)} if it is also ${article}`
+    }
+  } else if (domAlways || dowAlways) {
+    // OR rule with one side always matching: the other restriction never matters.
+    dayText = exactTime ? 'every day' : ''
+  } else {
+    // Vixie OR rule: either day set may match.
+    dayText = `on ${domPhrase(dom)} or on ${dayNamePhrase(dow)}`
+    dayRuleNote = `Runs on ${domPhrase(dom)} or on ${dayNamePhrase(dow)}, not only when both coincide.`
+  }
+
+  // Assemble.
+  const monthText = monthFull ? '' : `in ${month.values.map(v => MONTH_NAMES[v - 1]).join(', ')}`
+  let summary: string
+  if (dayText === '') {
+    summary = timePhrase
+  } else if (exactTime) {
+    summary = `${timePhrase} ${dayText}`
+  } else {
+    summary = `${timePhrase}, ${dayText}`
+  }
+  if (monthText) summary += ` ${monthText}`
+
+  return {
+    summary: `${summary.charAt(0).toUpperCase()}${summary.slice(1)}.`,
+    dayRuleNote,
+  }
+}
+
+/** Five rows for any result that has fields; [] for expression-level errors. */
+export function buildBreakdown(result: CronParseResult): CronBreakdownRow[] {
+  if (!result.ok && result.error !== null) return []
+  return result.fields.map(field => ({
+    name: field.name,
+    label: CRON_FIELD_LABELS[field.name],
+    raw: field.raw,
+    meaning: field.ok ? describeField(field) : null,
+    error: field.ok ? null : field.error,
+  }))
 }
