@@ -4,7 +4,9 @@ import type {
   CronFieldName,
   CronFieldOk,
   CronParseResult,
+  CronRunsResult,
   CronSchedule,
+  CronZone,
 } from '../types/cron'
 
 export const CRON_FIELD_LABELS: Record<CronFieldName, string> = {
@@ -237,4 +239,158 @@ export function parseCron(input: string): CronParseResult {
   }
 
   return parseFields(tokens)
+}
+
+// --- Zone accessors -------------------------------------------------------------
+
+interface CronZoneView {
+  year(d: Date): number
+  /** 0-based month, like `getMonth`. */
+  month(d: Date): number
+  dayOfMonth(d: Date): number
+  weekday(d: Date): number
+  hour(d: Date): number
+  minute(d: Date): number
+  /** Sets year/month/day in one call so day overflow resolves in one step. */
+  setMonthAndDay(d: Date, year: number, month: number, dayOfMonth: number): void
+  setTime(d: Date, hour: number, minute: number): void
+}
+
+const UTC_VIEW: CronZoneView = {
+  year: d => d.getUTCFullYear(),
+  month: d => d.getUTCMonth(),
+  dayOfMonth: d => d.getUTCDate(),
+  weekday: d => d.getUTCDay(),
+  hour: d => d.getUTCHours(),
+  minute: d => d.getUTCMinutes(),
+  setMonthAndDay: (d, year, month, dayOfMonth) => d.setUTCFullYear(year, month, dayOfMonth),
+  setTime: (d, hour, minute) => d.setUTCHours(hour, minute, 0, 0),
+}
+
+const LOCAL_VIEW: CronZoneView = {
+  year: d => d.getFullYear(),
+  month: d => d.getMonth(),
+  dayOfMonth: d => d.getDate(),
+  weekday: d => d.getDay(),
+  hour: d => d.getHours(),
+  minute: d => d.getMinutes(),
+  setMonthAndDay: (d, year, month, dayOfMonth) => d.setFullYear(year, month, dayOfMonth),
+  setTime: (d, hour, minute) => d.setHours(hour, minute, 0, 0),
+}
+
+const WEEKDAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+
+/**
+ * Wall-clock identity of an instant: the same key for two instants that show
+ * the same local (or UTC) date and time. Used to publish a repeated wall time
+ * once when a fall-back DST jump moves the clock back.
+ */
+function wallKeyOf(d: Date, view: CronZoneView): number {
+  return (
+    view.year(d) * 1e8 +
+    (view.month(d) + 1) * 1e6 +
+    view.dayOfMonth(d) * 1e4 +
+    view.hour(d) * 100 +
+    view.minute(d)
+  )
+}
+
+function horizonOf(fromMs: number, zone: CronZone): number {
+  const d = new Date(fromMs)
+  if (zone === 'utc') d.setUTCFullYear(d.getUTCFullYear() + 5)
+  else d.setFullYear(d.getFullYear() + 5)
+  return d.getTime()
+}
+
+/**
+ * Vixie's day rule: a day field is "starred" when its text starts with `*`.
+ * If either day field is starred, both sets must match (AND); if neither is
+ * starred, either may match (OR).
+ */
+function dayMatches(schedule: CronSchedule, d: Date, view: CronZoneView): boolean {
+  const domOk = schedule.dayOfMonth.includes(view.dayOfMonth(d))
+  const dowOk = schedule.dayOfWeek.includes(view.weekday(d))
+  return schedule.isDayOfMonthStarred || schedule.isDayOfWeekStarred
+    ? domOk && dowOk
+    : domOk || dowOk
+}
+
+// --- Next runs -------------------------------------------------------------------
+
+/**
+ * Lists the next `count` run times strictly after `fromMs`, jumping field by
+ * field (month → day → hour → minute) instead of iterating minute by minute.
+ * Stops after 5 years; in local mode the schedule is evaluated against local
+ * wall-clock time, so a time removed by a DST jump does not run and a repeated
+ * wall time runs once.
+ */
+export function nextRuns(
+  schedule: CronSchedule,
+  fromMs: number,
+  count: number,
+  zone: CronZone,
+): CronRunsResult {
+  const view = zone === 'utc' ? UTC_VIEW : LOCAL_VIEW
+  const horizon = horizonOf(fromMs, zone)
+  const runs: number[] = []
+  // Start at the first whole minute strictly after "now".
+  let t = new Date(Math.floor(fromMs / 60_000) * 60_000 + 60_000)
+  let lastWall = -Infinity
+
+  while (runs.length < count && t.getTime() < horizon) {
+    if (!schedule.month.includes(view.month(t) + 1)) {
+      // Jump to the 1st of the next month at 00:00 (month 12 overflows to January).
+      view.setMonthAndDay(t, view.year(t), view.month(t) + 1, 1)
+      view.setTime(t, 0, 0)
+      continue
+    }
+    if (!dayMatches(schedule, t, view)) {
+      // Jump to the next day at 00:00 (day overflow resolves into the next month).
+      view.setMonthAndDay(t, view.year(t), view.month(t), view.dayOfMonth(t) + 1)
+      view.setTime(t, 0, 0)
+      continue
+    }
+    const hour = view.hour(t)
+    if (!schedule.hour.includes(hour)) {
+      const nextHour = schedule.hour.find(h => h > hour)
+      if (nextHour !== undefined) {
+        view.setTime(t, nextHour, 0)
+      } else {
+        view.setMonthAndDay(t, view.year(t), view.month(t), view.dayOfMonth(t) + 1)
+        view.setTime(t, 0, 0)
+      }
+      continue
+    }
+    const minute = view.minute(t)
+    if (!schedule.minute.includes(minute)) {
+      const nextMinute = schedule.minute.find(m => m > minute)
+      if (nextMinute !== undefined) {
+        view.setTime(t, hour, nextMinute)
+      } else {
+        // Hour 23 overflows into the next day.
+        view.setTime(t, hour + 1, 0)
+      }
+      continue
+    }
+    const key = wallKeyOf(t, view)
+    if (key > lastWall) {
+      runs.push(t.getTime())
+      lastWall = key
+    }
+    t = new Date(t.getTime() + 60_000)
+  }
+
+  return { runs, isExhausted: runs.length < count }
+}
+
+/** Formats one run instant as "Mon 2026-12-14 09:00" in the given zone. */
+export function formatRun(ms: number, zone: CronZone): string {
+  const view = zone === 'utc' ? UTC_VIEW : LOCAL_VIEW
+  const d = new Date(ms)
+  const pad = (n: number): string => String(n).padStart(2, '0')
+  return (
+    `${WEEKDAY_LABELS[view.weekday(d)]} ` +
+    `${String(view.year(d)).padStart(4, '0')}-${pad(view.month(d) + 1)}-${pad(view.dayOfMonth(d))} ` +
+    `${pad(view.hour(d))}:${pad(view.minute(d))}`
+  )
 }

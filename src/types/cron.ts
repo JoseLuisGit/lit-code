@@ -55,3 +55,10 @@ export interface CronParseFailure {
 }
 
 export type CronParseResult = CronParseSuccess | CronParseFailure
+
+export interface CronRunsResult {
+  /** Epoch ms of each run, ascending. */
+  runs: number[]
+  /** True when the 5-year horizon was reached before `count` runs were found. */
+  isExhausted: boolean
+}
