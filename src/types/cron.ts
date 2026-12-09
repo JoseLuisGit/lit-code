@@ -78,3 +78,17 @@ export interface CronBreakdownRow {
   meaning: string | null
   error: string | null
 }
+
+export interface CronExample {
+  id: string
+  label: string
+  expression: string
+}
+
+export interface CronRunRow {
+  ms: number
+  /** Formatted with formatRun in the active zone. */
+  label: string
+  /** Only set on the first row, relative to "now". */
+  relative: string | null
+}
