@@ -1,0 +1,57 @@
+export type CronFieldName = 'minute' | 'hour' | 'dayOfMonth' | 'month' | 'dayOfWeek'
+export type CronZone = 'local' | 'utc'
+
+/** One comma-separated item, normalised. `*` is { start: min, end: max, step: 1, isWildcard: true }. */
+export interface CronFieldItem {
+  start: number
+  end: number
+  step: number
+  isWildcard: boolean
+}
+
+export interface CronFieldOk {
+  ok: true
+  name: CronFieldName
+  raw: string
+  items: CronFieldItem[]
+  /** Sorted, unique. Day of week folds 7 into 0. */
+  values: number[]
+}
+
+export interface CronFieldError {
+  ok: false
+  name: CronFieldName
+  raw: string
+  error: string
+}
+
+export type CronField = CronFieldOk | CronFieldError
+
+export interface CronSchedule {
+  minute: number[]
+  hour: number[]
+  dayOfMonth: number[]
+  month: number[]
+  dayOfWeek: number[]
+  /** Field text starts with `*` (Vixie's DOM_STAR / DOW_STAR). */
+  isDayOfMonthStarred: boolean
+  isDayOfWeekStarred: boolean
+}
+
+export interface CronParseSuccess {
+  ok: true
+  /** Macro as typed, lower-cased (e.g. "@daily"), or null. */
+  macro: string | null
+  fields: CronFieldOk[]
+  schedule: CronSchedule
+}
+
+export interface CronParseFailure {
+  ok: false
+  /** Expression-level error (field count, @reboot, unknown macro); null when the errors are per field. */
+  error: string | null
+  /** Empty when `error` is set; otherwise all five fields, at least one failing. */
+  fields: CronField[]
+}
+
+export type CronParseResult = CronParseSuccess | CronParseFailure
