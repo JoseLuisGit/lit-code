@@ -31,6 +31,7 @@
 10. [JWT Decoder Tool](#10-jwt-decoder-tool)
 11. [Timestamp Converter Tool](#11-timestamp-converter-tool)
 11a. [UUID Generator Tool](#uuid-generator-tool)
+11b. [Cron Explainer Tool](#cron-explainer-tool)
 12. [Type System Reference](#12-type-system-reference)
 13. [Build & Deployment](#13-build--deployment)
 
@@ -369,6 +370,7 @@ src/
 | JWT Decoder | `jwt-decoder` | Decode and inspect JSON Web Tokens with expiry status |
 | Timestamp Converter | `timestamp` | Bidirectional Unix epoch ↔ date conversion with auto-detection and live relative output |
 | UUID Generator | `uuid-generator` | Local UUID v4 generation, batches of 1–1,000 and clipboard copy |
+| Cron Explainer | `cron-explainer` | Plain-English cron expression explanation with next 10 runs in local time or UTC |
 
 ---
 
@@ -2669,6 +2671,38 @@ UuidGeneratorView.vue
 Copy uses `navigator.clipboard.writeText`. Individual UUIDs are copied alone; the batch uses newline separators without a trailing newline. Confirmations expire after two seconds. Only the latest action may publish feedback, and unmount cancels the timer and invalidates pending copy results. Clipboard rejections and missing APIs are handled without unhandled promise rejections. Clipboard access depends on browser support and permissions, typically requiring HTTPS or localhost.
 
 UUIDs and history are kept only in memory for the current view instance. There is no server request, UUID storage, download or additional dependency. The list has a bounded scrollable area and wrapping UUID text for narrow screens.
+
+---
+
+## Cron Explainer Tool
+
+Route: `#/cron-explainer`. Registered as `cron-explainer` in the tool registry; HomeView discovers it automatically.
+
+```
+CronView.vue
+    → useCron()
+        → parseCron(input)                  (src/utils/cron.ts)
+        → describeCron(result)              (src/utils/cron.ts)
+        → buildBreakdown(result)            (src/utils/cron.ts)
+        → nextRuns(schedule, nowMs, 10, zone)
+        → formatRun(ms, zone) + formatRelative(ms, nowMs)
+    → cronExamples                          (src/utils/cron-examples.ts)
+    → navigator.clipboard.writeText(summary)
+```
+
+### Parsing and description
+
+`src/utils/cron.ts` is pure and framework-free. `parseCron` accepts a standard 5-field expression (`minute hour day-of-month month day-of-week`) plus the `@yearly`, `@annually`, `@monthly`, `@weekly`, `@daily`, `@midnight` and `@hourly` macros. Each field is parsed independently — ranges (`9-17`), steps (`*/15`, `1-30/5`), lists, names (`jan`, `mon`, `sun`, day-of-week 7 folds into 0) — so all invalid fields are reported at once; a wrong field count or unknown macro is a single expression-level error instead. `describeCron` turns a successful parse into one plain-English sentence plus an optional day-rule note, and `buildBreakdown` produces the five per-field rows the table renders (meaning text for valid fields, error text for invalid ones).
+
+### Day rule and DST behaviour
+
+When both day-of-month and day-of-week are restricted (neither is `*`), Vixie cron applies an OR rule: a run matches if *either* side matches. `describeCron` says so in the summary and sets `dayRuleNote`, which the view renders as an explanatory note (`[data-testid="cron-day-note"]`).
+
+`nextRuns(schedule, fromMs, count, zone)` walks the schedule field by field (month → day → hour → minute, never minute by minute through non-matching days) up to a 5-year horizon. In `local` mode the schedule is evaluated against the browser's local wall-clock time: a time removed by a spring-forward DST jump simply does not run, and a repeated fall-back wall time runs once (deduplicated by wall-clock key). In `utc` mode the schedule is evaluated in UTC, so `0 9 * * *` means 09:00 UTC regardless of the browser zone. `runsNotice` reports `This expression never runs.` (e.g. `0 0 30 2 *`) or `Only N run(s) found in the next 5 years.` when the horizon is exhausted before 10 runs.
+
+### Reactive State
+
+`src/composables/use-cron.ts` exposes `input`, `zone` (`'local' | 'utc'`, default `'local'`), the derived `hasInput` / `isValid` / `expressionError` / `breakdown` / `summary` / `dayRuleNote` / `runs` / `runsNotice` computeds, and the `copySummary()` / `applyExample(expression)` / `clearAll()` actions. "Now" is captured in a ref re-set by `watch([input, zone], …, { flush: 'sync', immediate: true })`, so results never mix a schedule with a stale clock and the first run row's relative hint (`formatRelative` from `src/utils/timestamp.ts`, reused unchanged) stays consistent. Copy follows the UUID Generator lifecycle (action id, disposed flag, `onUnmounted` cleanup): the confirmation `Description copied.` clears after two seconds and unmount cancels the pending timer. Types live in `src/types/cron.ts`; suggested expressions are in `src/utils/cron-examples.ts`.
 
 ---
 

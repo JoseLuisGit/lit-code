@@ -18,6 +18,8 @@ describe('router', () => {
       'jwt-decoder',
       'json-to-typescript',
       'uuid-generator',
+      'timestamp',
+      'cron-explainer',
     ]
     for (const path of toolPaths) {
       expect(router.resolve(`/${path}`).name, path).toBe(path)
