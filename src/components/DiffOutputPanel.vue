@@ -22,9 +22,11 @@ const isDarkTheme = computed(() =>
 </script>
 
 <template>
-  <div
+  <section class="min-w-0">
+    <h2 class="mb-2 font-medium text-sm" :class="currentTheme.colors.textPrimary">{{ side === 'left' ? 'Original result' : 'Modified result' }}</h2>
+    <div
     ref="scrollEl"
-    class="h-full overflow-auto font-mono text-sm rounded-xl transition-colors duration-300"
+    class="h-72 overflow-auto font-mono text-sm rounded-xl transition-colors duration-300"
     :class="[
       currentTheme.colors.bgCard,
       isDarkTheme ? 'ring-1 ring-white/10' : 'border border-white/50',
@@ -74,6 +76,9 @@ const isDarkTheme = computed(() =>
           {{ line.lineNumber ?? '' }}
         </span>
 
+        <span class="w-4 shrink-0 text-center" aria-hidden="true">{{ line.type === 'added' ? '+' : line.type === 'removed' ? '−' : line.type === 'modified' ? '~' : '' }}</span>
+        <span v-if="line.type === 'added' || line.type === 'removed' || line.type === 'modified'" class="sr-only">{{ line.type }}</span>
+
         <!-- Line content -->
         <span class="px-2 pt-0.5 whitespace-pre">
           <!-- Empty placeholder -->
@@ -111,4 +116,5 @@ const isDarkTheme = computed(() =>
       </div>
     </div>
   </div>
+  </section>
 </template>

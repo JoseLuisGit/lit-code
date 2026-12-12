@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { toolRegistry, findTool } from '../../src/tools/registry'
+import { toolRegistry, findTool, searchTools } from '../../src/tools/registry'
 import { router } from '../../src/router'
 
 describe('toolRegistry', () => {
@@ -44,5 +44,40 @@ describe('toolRegistry', () => {
     for (const tool of activeTools) {
       expect(routePaths, `missing route for active tool "${tool.id}"`).toContain(`/${tool.id}`)
     }
+  })
+})
+
+describe('searchTools', () => {
+  it('matches task synonyms ignoring case and outer spaces', () => {
+    // given
+    const queries = [' EPOCH ', 'diff', 'crop']
+
+    // when
+    const ids = queries.map(query => searchTools(query).map(tool => tool.id))
+
+    // then
+    expect(ids).toEqual([['timestamp'], ['text-compare'], ['image-editor']])
+  })
+
+  it('returns the whole catalogue for an empty query', () => {
+    // given
+    const query = '   '
+
+    // when
+    const results = searchTools(query)
+
+    // then
+    expect(results).toEqual(toolRegistry)
+  })
+
+  it('returns no tools for an unknown task', () => {
+    // given
+    const query = 'unknown task'
+
+    // when
+    const results = searchTools(query)
+
+    // then
+    expect(results).toEqual([])
   })
 })

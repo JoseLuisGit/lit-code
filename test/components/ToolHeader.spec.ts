@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import ToolHeader from '../../src/components/ToolHeader.vue'
@@ -37,10 +37,15 @@ describe('ToolHeader', () => {
     expect(wrapper.find('p').exists()).toBe(false)
   })
 
-  it('navigates home when the back button is clicked', async () => {
-    const { wrapper, router } = mountHeader({ toolName: 'Base64' })
-    const push = vi.spyOn(router, 'push')
-    await wrapper.find('button[aria-label="Go back to home"]').trigger('click')
-    expect(push).toHaveBeenCalledWith('/')
+  it('links to the catalogue', () => {
+    // given
+    const { wrapper } = mountHeader({ toolName: 'Base64' })
+
+    // when
+    const link = wrapper.get('a')
+
+    // then
+    expect(link.text()).toContain('All tools')
+    expect(link.attributes('href')).toBe('/')
   })
 })

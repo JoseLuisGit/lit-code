@@ -1,4 +1,5 @@
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
+import { copyText } from './use-clipboard'
 import {
   fromHex, fromRgb, fromHsl,
   isValidHex,
@@ -32,7 +33,8 @@ export function useColorPalette() {
   const copyFormat = ref<CopyFormat>('hex')
   const copiedKey = ref<string | null>(null)
 
-  const palettes = computed<Palette[]>(() => [
+  const hexInvalid = computed(() => !isValidHex(hexInput.value))
+  const palettes = computed<Palette[]>(() => hexInvalid.value ? [] : [
     { name: 'Shades', description: 'Darker variants', colors: getShades(baseColor.value) },
     { name: 'Tints', description: 'Lighter variants', colors: getTints(baseColor.value) },
     { name: 'Complementary', description: 'Opposite on the color wheel', colors: getComplementary(baseColor.value) },
@@ -53,7 +55,10 @@ export function useColorPalette() {
 
   function setFromHex(raw: string): void {
     const hex = raw.startsWith('#') ? raw : `#${raw}`
-    if (!isValidHex(hex)) return
+    if (!isValidHex(hex)) {
+      hexInput.value = raw
+      return
+    }
     const color = fromHex(hex)
     baseColor.value = color
     syncInputs(color)
@@ -75,8 +80,10 @@ export function useColorPalette() {
     syncInputs(color)
   }
 
+  watch([hexInput, copyFormat], () => { copiedKey.value = null })
+
   async function copySwatch(color: Color, key: string): Promise<void> {
-    await navigator.clipboard.writeText(formatColor(color, copyFormat.value))
+    if (!await copyText(formatColor(color, copyFormat.value))) return
     copiedKey.value = key
     setTimeout(() => {
       if (copiedKey.value === key) copiedKey.value = null
@@ -88,7 +95,7 @@ export function useColorPalette() {
     const css = palette.colors
       .map((c, i) => `--${slug}-${i + 1}: ${formatColor(c, copyFormat.value)};`)
       .join('\n')
-    await navigator.clipboard.writeText(css)
+    if (!await copyText(css)) return
     copiedKey.value = `palette-${palette.name}`
     setTimeout(() => {
       if (copiedKey.value === `palette-${palette.name}`) copiedKey.value = null
@@ -96,7 +103,7 @@ export function useColorPalette() {
   }
 
   return {
-    baseColor,
+    baseColor, hexInvalid,
     hexInput, rgbR, rgbG, rgbB, hslH, hslS, hslL,
     copyFormat, copiedKey,
     palettes,

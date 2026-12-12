@@ -11,7 +11,7 @@ const isDarkTheme = computed(() =>
 )
 
 const {
-  baseColor, hexInput, rgbR, rgbG, rgbB, hslH, hslS, hslL,
+  baseColor, hexInvalid, hexInput, rgbR, rgbG, rgbB, hslH, hslS, hslL,
   copyFormat, copiedKey, palettes,
   setFromHex, setFromRgb, setFromHsl,
   copySwatch, copyPalette, formatColor,
@@ -46,16 +46,14 @@ const ghostBtn = computed(() =>
 )
 
 function onHexChange(e: Event): void {
-  setFromHex((e.target as HTMLInputElement).value)
-}
-
-function onHexBlur(): void {
-  hexInput.value = baseColor.value.hex
+  const draft = (e.target as HTMLInputElement).value
+  setFromHex(draft)
+  hexInput.value = draft
 }
 </script>
 
 <template>
-  <div class="h-[calc(100vh-2rem)] md:h-[calc(100vh-3rem)] lg:h-[calc(100vh-4rem)] max-w-[1800px] mx-auto flex flex-col">
+  <div class="task-page w-full max-w-7xl mx-auto flex flex-col">
     <ToolHeader
       tool-name="Color Palette"
       tool-description="Convert HEX/RGB/HSL and generate color palettes"
@@ -74,11 +72,11 @@ function onHexBlur(): void {
           <div class="flex items-center gap-3 flex-shrink-0">
             <div class="relative">
               <div
-                class="w-16 h-16 rounded-xl shadow-md cursor-pointer overflow-hidden flex-shrink-0 ring-2 ring-white/20"
+                class="focus-within:ring-2 focus-within:ring-offset-2 w-16 h-16 rounded-xl shadow-md cursor-pointer overflow-hidden flex-shrink-0 ring-2 ring-white/20"
                 :style="{ backgroundColor: baseColor.hex }"
               >
                 <input
-                  type="color"
+                  type="color" aria-label="Choose base color"
                   :value="baseColor.hex"
                   class="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
                   @input="setFromHex(($event.target as HTMLInputElement).value)"
@@ -93,7 +91,7 @@ function onHexBlur(): void {
               <p
                 class="text-sm font-mono font-semibold mt-0.5 transition-colors duration-300"
                 :class="currentTheme.colors.textPrimary"
-              >{{ baseColor.hex }}</p>
+              >{{ hexInvalid ? '—' : baseColor.hex }}</p>
             </div>
           </div>
 
@@ -112,14 +110,16 @@ function onHexBlur(): void {
             <input
               type="text"
               :value="hexInput"
-              placeholder="#3b82f6"
+              aria-label="HEX color" placeholder="#3b82f6"
               class="w-28"
               :class="inputClass"
-              @change="onHexChange"
-              @blur="onHexBlur"
+              @input="onHexChange"
+              :aria-invalid="hexInvalid"
+              :aria-describedby="hexInvalid ? 'hex-error' : undefined"
             />
           </div>
 
+          <p v-if="hexInvalid" id="hex-error" role="alert" :class="currentTheme.colors.error">Enter a valid HEX color.</p>
           <!-- RGB inputs -->
           <div class="flex items-center gap-2">
             <span
@@ -128,21 +128,21 @@ function onHexBlur(): void {
             >RGB</span>
             <input
               type="number" min="0" max="255"
-              :value="rgbR" placeholder="R"
+              aria-label="Red" :value="rgbR" placeholder="R"
               class="w-14 text-center"
               :class="inputClass"
               @change="setFromRgb(+($event.target as HTMLInputElement).value, rgbG, rgbB)"
             />
             <input
               type="number" min="0" max="255"
-              :value="rgbG" placeholder="G"
+              aria-label="Green" :value="rgbG" placeholder="G"
               class="w-14 text-center"
               :class="inputClass"
               @change="setFromRgb(rgbR, +($event.target as HTMLInputElement).value, rgbB)"
             />
             <input
               type="number" min="0" max="255"
-              :value="rgbB" placeholder="B"
+              aria-label="Blue" :value="rgbB" placeholder="B"
               class="w-14 text-center"
               :class="inputClass"
               @change="setFromRgb(rgbR, rgbG, +($event.target as HTMLInputElement).value)"
@@ -158,7 +158,7 @@ function onHexBlur(): void {
             <div class="flex items-center gap-1">
               <input
                 type="number" min="0" max="360"
-                :value="hslH" placeholder="H"
+                aria-label="Hue" :value="hslH" placeholder="H"
                 class="w-14 text-center"
                 :class="inputClass"
                 @change="setFromHsl(+($event.target as HTMLInputElement).value, hslS, hslL)"
@@ -168,7 +168,7 @@ function onHexBlur(): void {
             <div class="flex items-center gap-1">
               <input
                 type="number" min="0" max="100"
-                :value="hslS" placeholder="S"
+                aria-label="Saturation" :value="hslS" placeholder="S"
                 class="w-14 text-center"
                 :class="inputClass"
                 @change="setFromHsl(hslH, +($event.target as HTMLInputElement).value, hslL)"
@@ -178,7 +178,7 @@ function onHexBlur(): void {
             <div class="flex items-center gap-1">
               <input
                 type="number" min="0" max="100"
-                :value="hslL" placeholder="L"
+                aria-label="Lightness" :value="hslL" placeholder="L"
                 class="w-14 text-center"
                 :class="inputClass"
                 @change="setFromHsl(hslH, hslS, +($event.target as HTMLInputElement).value)"
@@ -207,6 +207,7 @@ function onHexBlur(): void {
               v-for="fmt in (['hex', 'rgb', 'hsl'] as const)"
               :key="fmt"
               class="px-3 py-1 rounded-md text-xs font-mono font-medium transition-all duration-200 uppercase"
+              :aria-pressed="copyFormat === fmt"
               :class="copyFormat === fmt ? tabActiveClass : tabInactiveClass"
               @click="copyFormat = fmt"
             >{{ fmt }}</button>

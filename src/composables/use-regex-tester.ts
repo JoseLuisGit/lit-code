@@ -1,4 +1,5 @@
 import { ref, computed, watch } from 'vue'
+import { copyText } from './use-clipboard'
 import type {
   FlagInfo,
   RegexExample,
@@ -98,9 +99,11 @@ export function useRegexTester() {
     selectedMatchIndex.value = index
   }
 
+  watch(snippet, () => { hasCopied.value = false })
+
   async function copySnippet(): Promise<void> {
     if (!snippet.value) return
-    await navigator.clipboard.writeText(snippet.value)
+    if (!await copyText(snippet.value)) return
     hasCopied.value = true
     setTimeout(() => { hasCopied.value = false }, 2000)
   }

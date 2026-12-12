@@ -125,3 +125,31 @@ describe('useColorPalette — copying', () => {
     expect(palette.copiedKey.value).toBe('palette-Split Complementary')
   })
 })
+
+describe('useColorPalette — invalid HEX', () => {
+  it('keeps the typed value and hides stale palettes', () => {
+    // given
+    const palette = useColorPalette()
+
+    // when
+    palette.setFromHex('oops')
+
+    // then
+    expect(palette.hexInput.value).toBe('oops')
+    expect(palette.hexInvalid.value).toBe(true)
+    expect(palette.palettes.value).toEqual([])
+  })
+
+  it('restores palettes once the HEX becomes valid again', () => {
+    // given
+    const palette = useColorPalette()
+    palette.setFromHex('oops')
+
+    // when
+    palette.setFromHex('ffffff')
+
+    // then
+    expect(palette.hexInvalid.value).toBe(false)
+    expect(palette.palettes.value.length).toBeGreaterThan(0)
+  })
+})

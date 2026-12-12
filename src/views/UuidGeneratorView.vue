@@ -28,7 +28,7 @@ const secondaryBtn = computed(() => [
 </script>
 
 <template>
-  <div class="max-w-5xl mx-auto w-full pb-8">
+  <div class="task-page max-w-5xl mx-auto w-full pb-8">
     <ToolHeader
       tool-name="UUID Generator"
       tool-description="Generate secure UUID v4 identifiers individually or in batches — entirely in your browser"
@@ -65,25 +65,27 @@ const secondaryBtn = computed(() => [
         <button type="button" class="rounded-xl px-4 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500" :class="primaryBtn" @click="generateBatch">
           Generate batch
         </button>
-        <button
-          type="button"
-          class="rounded-xl px-4 py-2.5 text-sm font-medium transition-colors disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
-          :class="secondaryBtn"
-          :disabled="uuids.length === 0"
-          @click="copyAll"
-        >
-          Copy all
-        </button>
       </div>
       <p id="uuid-error" role="alert" class="text-sm text-red-500 empty:hidden">{{ error }}</p>
       <p role="status" aria-live="polite" aria-atomic="true" class="text-sm" :class="isDarkTheme ? 'text-green-300' : 'text-green-700'" aria-label="Copy status">{{ copyStatus }}</p>
 
-      <section v-if="uuids.length" :aria-label="`Generated UUIDs (${uuids.length})`" class="flex flex-col gap-3">
+      <section :aria-label="`Generated UUIDs (${uuids.length})`" class="flex flex-col gap-3">
         <div class="flex items-center justify-between gap-3">
           <h3 class="text-sm font-medium" :class="currentTheme.colors.textPrimary">Generated UUIDs</h3>
-          <span class="text-xs" :class="currentTheme.colors.textMuted">{{ uuids.length }} identifier{{ uuids.length === 1 ? '' : 's' }}</span>
+          <div class="flex items-center gap-3">
+            <span class="text-xs" :class="currentTheme.colors.textMuted">{{ uuids.length }} identifier{{ uuids.length === 1 ? '' : 's' }}</span>
+            <button
+              type="button"
+              class="rounded-xl px-4 py-2.5 text-sm font-medium transition-colors disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+              :class="secondaryBtn"
+              :disabled="uuids.length === 0"
+              @click="copyAll"
+            >
+              Copy all
+            </button>
+          </div>
         </div>
-        <ul data-testid="uuid-results" class="max-h-96 overflow-y-auto rounded-xl divide-y" :class="isDarkTheme ? 'divide-white/10' : 'divide-gray-200'">
+        <ul v-if="uuids.length" data-testid="uuid-results" class="max-h-96 overflow-y-auto rounded-xl divide-y" :class="isDarkTheme ? 'divide-white/10' : 'divide-gray-200'">
           <li v-for="(value, index) in uuids" :key="index" data-testid="uuid-row" class="flex items-center justify-between gap-3 py-2.5 px-3">
             <code class="font-mono text-sm min-w-0 break-all" :class="currentTheme.colors.textPrimary">{{ value }}</code>
             <button
@@ -98,7 +100,7 @@ const secondaryBtn = computed(() => [
           </li>
         </ul>
       </section>
-      <p v-else class="text-sm" :class="currentTheme.colors.textMuted">Your generated UUIDs will appear here.</p>
+      <p v-if="!uuids.length" class="text-sm" :class="currentTheme.colors.textMuted">Your generated UUIDs will appear here.</p>
     </section>
 
     <p class="mt-4 text-xs leading-relaxed" :class="currentTheme.colors.textMuted">

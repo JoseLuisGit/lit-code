@@ -12,6 +12,7 @@ function toggleDropdown(): void {
 
 function selectTheme(themeName: ThemeName): void {
   setTheme(themeName)
+  selectorRef.value?.querySelector('button')?.focus()
   isOpen.value = false
 }
 
@@ -22,7 +23,8 @@ function handleClickOutside(event: MouseEvent): void {
 }
 
 function handleKeydown(event: KeyboardEvent): void {
-  if (event.key === 'Escape') {
+  if (event.key === 'Escape' && isOpen.value) {
+    selectorRef.value?.querySelector('button')?.focus()
     isOpen.value = false
   }
 }
@@ -54,8 +56,8 @@ onUnmounted(() => {
       ]"
       :aria-expanded="isOpen"
       aria-haspopup="listbox"
-      aria-label="Seleccionar tema"
-      title="Cambiar tema de color"
+      aria-label="Choose theme"
+      title="Change color theme"
     >
       <span class="text-lg" aria-hidden="true">{{ currentTheme.icon }}</span>
       <span class="text-sm font-medium hidden sm:inline">{{ currentTheme.label }}</span>
@@ -89,7 +91,7 @@ onUnmounted(() => {
             : 'bg-white ring-1 ring-black/5 shadow-xl'
         ]"
         role="listbox"
-        aria-label="Temas disponibles"
+        aria-label="Available themes"
       >
         <div class="p-1.5">
           <button
@@ -129,17 +131,6 @@ onUnmounted(() => {
           </button>
         </div>
 
-        <!-- Theme Preview Hint -->
-        <div
-          class="px-3 py-2 text-xs border-t"
-          :class="[
-            currentTheme.name === 'dark' || currentTheme.name === 'midnight'
-              ? 'border-slate-700 text-slate-500'
-              : 'border-gray-100 text-gray-400'
-          ]"
-        >
-          El tema se guarda automáticamente
-        </div>
       </div>
     </Transition>
   </div>

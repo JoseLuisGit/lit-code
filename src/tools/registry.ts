@@ -124,3 +124,10 @@ export const toolRegistry: Tool[] = [
 export function findTool(id: string): Tool | undefined {
   return toolRegistry.find(tool => tool.id === id)
 }
+
+export function searchTools(query: string): Tool[] {
+  const term = query.trim().toLowerCase()
+  return toolRegistry.filter(tool =>
+    [tool.name, tool.description, ...tool.tags].some(value => value.toLowerCase().includes(term))
+  )
+}

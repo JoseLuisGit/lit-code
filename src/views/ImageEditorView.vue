@@ -113,18 +113,18 @@ watch(imageSize, () => render())
 </script>
 
 <template>
-  <div class="h-[calc(100vh-2rem)] md:h-[calc(100vh-3rem)] lg:h-[calc(100vh-4rem)] max-w-[1800px] mx-auto flex flex-col">
+  <div class="task-page w-full max-w-7xl mx-auto flex flex-col">
     <ToolHeader
       tool-name="Image Editor"
       tool-description="Crop, flip, and rotate images with interactive canvas controls"
     />
 
-    <div class="flex-1 grid lg:grid-cols-[1fr_280px] gap-4 overflow-hidden min-h-0">
+    <div class="flex-1 grid md:grid-cols-[minmax(0,1fr)_320px] gap-4 overflow-hidden min-h-0">
 
       <!-- LEFT: Canvas area -->
       <div
         ref="canvasContainer"
-        class="relative rounded-2xl overflow-hidden transition-all duration-300 flex items-center justify-center min-h-0"
+        class="relative rounded-2xl overflow-hidden transition-all duration-300 flex items-center justify-center min-h-[20rem] md:h-[65vh]"
         :class="cardClass"
         @dragover.prevent="isDragOver = true"
         @dragleave="isDragOver = false"
@@ -189,7 +189,7 @@ watch(imageSize, () => render())
 
         <!-- Error badge -->
         <div
-          v-if="error"
+          v-if="error" role="alert"
           class="absolute top-2 left-1/2 -translate-x-1/2 px-3 py-1.5 rounded-lg text-sm font-medium bg-red-500/90 text-white"
         >
           {{ error }}
@@ -233,6 +233,7 @@ watch(imageSize, () => render())
             :class="isCropMode ? btnPrimary : btnGhost"
             class="w-full"
             :disabled="!imageSize"
+            :aria-pressed="isCropMode"
             @click="toggleCropMode"
           >
             <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -244,7 +245,8 @@ watch(imageSize, () => render())
 
           <!-- State 1: crop mode on, no selection drawn yet -->
           <p v-if="isCropMode && !cropBox" class="mt-1.5 text-xs" :class="currentTheme.colors.textMuted">
-            Drag on the image to select a crop area
+            Drag on the image or
+            <button v-if="imageSize" class="underline" @click="updateCropBoxFromInputs({ x: 0, y: 0, endX: imageSize.w, endY: imageSize.h })">enter crop coordinates</button>.
           </p>
 
           <!-- State 2: crop mode on, selection drawn -->
@@ -359,9 +361,9 @@ watch(imageSize, () => render())
           <!-- Custom angle -->
           <div class="flex gap-2 items-end">
             <div class="flex-1">
-              <label class="text-[10px] font-mono mb-0.5 block" :class="currentTheme.colors.textMuted">Custom (°)</label>
+              <label for="custom-angle" class="text-[10px] font-mono mb-0.5 block" :class="currentTheme.colors.textMuted">Custom (°)</label>
               <input
-                v-model.number="customAngle"
+                id="custom-angle" v-model.number="customAngle"
                 type="number"
                 :class="inputClass"
                 placeholder="45"
@@ -391,6 +393,7 @@ watch(imageSize, () => render())
               v-for="fmt in (['png', 'jpeg'] as const)"
               :key="fmt"
               class="px-3 py-1 rounded-md text-xs font-mono font-medium transition-all duration-200 uppercase"
+              :aria-pressed="exportFormat === fmt"
               :class="exportFormat === fmt
                 ? (isDarkTheme ? 'bg-white/15 text-white' : 'bg-white text-gray-900 shadow-sm')
                 : (isDarkTheme ? 'text-gray-400 hover:text-gray-200' : 'text-gray-500 hover:text-gray-800')"

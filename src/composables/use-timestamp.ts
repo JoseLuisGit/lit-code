@@ -1,4 +1,5 @@
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
+import { copyText } from './use-clipboard'
 import { parseTimestampInput, buildTimestamps } from '../utils/timestamp'
 import type { TimestampOutputRow, UnitMode } from '../types/timestamp'
 
@@ -68,9 +69,11 @@ export function useTimestamp() {
 
   // --- Actions -----------------------------------------------------------------
 
+  watch([input, unitMode], () => { hasCopied.value = false })
+
   async function copyValue(value: string, label: string): Promise<void> {
     if (!value) return
-    await navigator.clipboard.writeText(value)
+    if (!await copyText(value)) return
     copiedLabel.value = label
     hasCopied.value = true
     setTimeout(() => { hasCopied.value = false }, 2000)

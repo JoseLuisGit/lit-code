@@ -1,180 +1,65 @@
+<script lang="ts">
+let catalogue = { query: '', origin: '', scroll: 0 }
+</script>
+
 <script setup lang="ts">
-import { computed } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, onMounted, ref } from 'vue'
 import ThemeSelector from '../components/ThemeSelector.vue'
 import { useTheme } from '../composables/use-theme'
-import { toolRegistry, type Tool } from '../tools/registry'
+import { searchTools } from '../tools/registry'
 
-const router = useRouter()
 const { currentTheme } = useTheme()
+const query = ref(catalogue.query)
+const search = ref<HTMLInputElement>()
+const results = computed(() => searchTools(query.value))
 
-const isDarkTheme = computed(() =>
-  currentTheme.value.name === 'dark' || currentTheme.value.name === 'midnight'
-)
+function remember(origin: string, event: MouseEvent) {
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+  catalogue = { query: query.value, origin, scroll: window.scrollY }
+}
 
-function handleCardClick(tool: Tool): void {
-  if (tool.status !== 'active') return
-  router.push(`/${tool.id}`)
+onMounted(() => {
+  if (catalogue.origin) {
+    document.getElementById(catalogue.origin)?.focus({ preventScroll: true })
+    window.scrollTo(0, catalogue.scroll)
+  }
+})
+
+function clearSearch() {
+  query.value = ''
+  search.value?.focus()
 }
 </script>
 
 <template>
-  <div class="h-[calc(100vh-2rem)] md:h-[calc(100vh-3rem)] lg:h-[calc(100vh-4rem)] max-w-[1800px] mx-auto flex flex-col">
-    <!-- Header -->
-    <header class="mb-8 md:mb-12">
-      <div class="flex items-center justify-between">
-        <!-- Left spacer -->
-        <div class="w-32 hidden sm:block"></div>
-
-        <!-- Center: branding -->
-        <div class="flex-1 text-center">
-          <div class="inline-flex items-center gap-3 mb-2">
-            <div
-              class="w-11 h-11 rounded-xl flex items-center justify-center shadow-lg transition-colors duration-300"
-              :class="[
-                isDarkTheme
-                  ? 'bg-gradient-to-br from-primary-400 to-primary-500'
-                  : 'bg-gradient-to-br from-primary-500 to-primary-600'
-              ]"
-            >
-              <svg class="w-6 h-6 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
-              </svg>
-            </div>
-            <h1
-              class="text-3xl md:text-4xl font-bold bg-clip-text text-transparent transition-colors duration-300"
-              :class="[
-                isDarkTheme
-                  ? 'bg-gradient-to-r from-white via-gray-200 to-white'
-                  : 'bg-gradient-to-r from-gray-900 via-gray-800 to-gray-900'
-              ]"
-            >
-              lit-code
-            </h1>
-          </div>
-          <p
-            class="text-sm md:text-base font-medium transition-colors duration-300"
-            :class="currentTheme.colors.textMuted"
-          >
-            A collection of developer tools
-          </p>
-        </div>
-
-        <!-- Theme selector -->
-        <div class="flex justify-end w-32">
-          <ThemeSelector />
-        </div>
-      </div>
+  <main class="max-w-6xl mx-auto pb-10" :class="currentTheme.colors.textPrimary">
+    <header class="flex items-center justify-between border-b pb-4 mb-8" :class="currentTheme.colors.border">
+      <span class="font-mono font-semibold tracking-tight text-lg">lit-code</span>
+      <ThemeSelector />
     </header>
-
-    <!-- Tools grid -->
-    <main class="flex-1 overflow-y-auto">
-      <div class="mb-4">
-        <h2
-          class="text-xs font-semibold uppercase tracking-widest transition-colors duration-300"
-          :class="currentTheme.colors.textMuted"
-        >
-          Developer Tools
-        </h2>
-      </div>
-
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-        <div
-          v-for="tool in toolRegistry"
-          :key="tool.id"
-          class="rounded-2xl p-5 flex flex-col gap-3 transition-all duration-200"
-          :class="[
-            currentTheme.colors.bgCard,
-            currentTheme.colors.shadow,
-            isDarkTheme ? 'ring-1 ring-white/10' : 'border border-white/50',
-            tool.status === 'active'
-              ? [currentTheme.colors.bgCardHover, 'cursor-pointer hover:ring-2 hover:ring-primary-500/60 hover:scale-[1.01]']
-              : 'opacity-60 cursor-not-allowed'
-          ]"
-          :title="tool.status === 'coming-soon' ? 'Coming soon' : undefined"
-          :role="tool.status === 'active' ? 'button' : undefined"
-          :tabindex="tool.status === 'active' ? 0 : undefined"
-          @click="handleCardClick(tool)"
-          @keydown.enter="handleCardClick(tool)"
-          @keydown.space.prevent="handleCardClick(tool)"
-        >
-          <!-- Top row: icon + status badge -->
-          <div class="flex items-start justify-between">
-            <div
-              class="w-11 h-11 rounded-xl flex items-center justify-center shadow-md transition-colors duration-300 flex-shrink-0"
-              :class="[
-                isDarkTheme
-                  ? 'bg-gradient-to-br from-primary-400 to-primary-500'
-                  : 'bg-gradient-to-br from-primary-500 to-primary-600'
-              ]"
-            >
-              <svg class="w-5 h-5 text-white" fill="none" :viewBox="tool.iconViewBox" stroke="currentColor" aria-hidden="true">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" :d="tool.icon" />
-              </svg>
-            </div>
-
-            <span
-              v-if="tool.status === 'coming-soon'"
-              class="text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full"
-              :class="isDarkTheme ? 'bg-white/10 text-gray-400' : 'bg-gray-100 text-gray-500'"
-            >
-              Coming soon
-            </span>
-          </div>
-
-          <!-- Name & description -->
-          <div class="flex-1">
-            <h3
-              class="font-semibold text-base mb-1 transition-colors duration-300"
-              :class="currentTheme.colors.textPrimary"
-            >
-              {{ tool.name }}
-            </h3>
-            <p
-              class="text-xs leading-relaxed transition-colors duration-300"
-              :class="currentTheme.colors.textMuted"
-            >
-              {{ tool.description }}
-            </p>
-          </div>
-
-          <!-- Bottom row: tags + arrow -->
-          <div class="flex items-center justify-between">
-            <div class="flex flex-wrap gap-1">
-              <span
-                v-for="tag in tool.tags"
-                :key="tag"
-                class="text-[10px] font-medium px-1.5 py-0.5 rounded transition-colors duration-300"
-                :class="isDarkTheme ? 'bg-white/10 text-gray-400' : 'bg-gray-100 text-gray-500'"
-              >
-                {{ tag }}
-              </span>
-            </div>
-
-            <svg
-              v-if="tool.status === 'active'"
-              class="w-4 h-4 flex-shrink-0 transition-colors duration-300"
-              :class="currentTheme.colors.textMuted"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-              aria-hidden="true"
-            >
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
-            </svg>
-          </div>
+    <h1 class="text-4xl md:text-5xl font-bold tracking-tight mb-6">Developer tools</h1>
+    <label for="tool-search" class="block mb-2 text-sm font-semibold">Find a tool</label>
+    <input id="tool-search" ref="search" v-model="query" type="search" placeholder="Search by tool or task"
+      class="w-full max-w-xl border rounded-xl px-4 py-3 mb-6" :class="[currentTheme.colors.bgCard, currentTheme.colors.border]">
+    <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <component :is="tool.status === 'active' ? 'RouterLink' : 'article'" v-for="tool in results" :id="tool.id"
+        :key="tool.id" :to="tool.status === 'active' ? '/' + tool.id : undefined"
+        class="flex flex-col gap-3 rounded-xl border p-5" :class="[currentTheme.colors.bgCard, currentTheme.colors.border, currentTheme.colors.bgCardHover]"
+        @click="remember(tool.id, $event)">
+        <div class="flex items-center justify-between">
+          <svg class="w-6 h-6" :viewBox="tool.iconViewBox" fill="none" stroke="currentColor" aria-hidden="true">
+            <path :d="tool.icon" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6" />
+          </svg>
+          <span v-if="tool.status === 'active'" aria-hidden="true">↗</span>
+          <span v-else>Coming soon</span>
         </div>
-      </div>
-    </main>
-
-    <!-- Footer -->
-    <footer class="mt-6 text-center">
-      <p
-        class="text-xs transition-colors duration-300"
-        :class="currentTheme.colors.textMuted"
-      >
-        Select a tool to get started
-      </p>
-    </footer>
-  </div>
+        <h2 class="text-lg font-semibold tracking-tight">{{ tool.name }}</h2>
+        <p class="text-sm leading-relaxed" :class="currentTheme.colors.textMuted">{{ tool.description }}</p>
+      </component>
+    </div>
+    <div v-if="!results.length" class="py-8">
+      <p role="status">No tools found for “{{ query }}”.</p>
+      <button class="underline mt-2" @click="clearSearch">Clear search</button>
+    </div>
+  </main>
 </template>

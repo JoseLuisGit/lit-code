@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { watch, computed, ref, onMounted, onUnmounted } from 'vue'
+import { copyText } from '../composables/use-clipboard'
 import { useJsonValidator } from '../composables/use-json-validator'
 import { useJsonHighlighter } from '../composables/use-json-highlighter'
 import type { Theme } from '../composables/use-theme'
@@ -87,10 +88,14 @@ function loadSampleData() {
   setJsonText(JSON.stringify(sampleData, null, 2))
 }
 
+const hasCopied = ref(false)
+watch(jsonText, () => { hasCopied.value = false })
+
 async function copyToClipboard() {
-  if (jsonText.value) {
-    await navigator.clipboard.writeText(jsonText.value)
-  }
+  if (!jsonText.value) return
+  if (!await copyText(jsonText.value)) return
+  hasCopied.value = true
+  setTimeout(() => { hasCopied.value = false }, 2000)
 }
 
 const isFullscreen = ref(false)
@@ -123,7 +128,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
           : 'flex flex-col h-full'"
       >
     <!-- Header -->
-    <div class="flex items-center justify-between mb-4">
+    <div class="flex flex-wrap items-center justify-between mb-4">
       <div class="flex items-center gap-2">
         <div
           class="w-8 h-8 rounded-lg flex items-center justify-center transition-colors duration-300"
@@ -136,22 +141,22 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
         <h2
           class="text-lg font-semibold transition-colors duration-300"
           :class="theme.colors.textPrimary"
-        >Entrada</h2>
+        >JSON input</h2>
       </div>
-      <div class="flex items-center gap-1.5">
+      <div class="flex flex-wrap items-center gap-1.5">
         <button
           @click="loadSampleData"
           class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg focus:outline-none focus:ring-2 focus:ring-offset-1 transition-all"
           :class="isDark
             ? 'text-slate-300 bg-slate-700 hover:bg-slate-600 focus:ring-slate-500'
             : 'text-gray-600 bg-gray-100 hover:bg-gray-200 focus:ring-gray-300'"
-          title="Cargar datos de ejemplo"
-          aria-label="Cargar datos de ejemplo"
+          title="Load example"
+          aria-label="Load example"
         >
           <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
           </svg>
-          <span class="hidden sm:inline">Ejemplo</span>
+          <span class="hidden sm:inline">Example</span>
         </button>
         <button
           v-if="hasContent"
@@ -160,9 +165,10 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
           :class="isDark
             ? 'text-slate-300 bg-slate-700 hover:bg-slate-600 focus:ring-slate-500'
             : 'text-gray-600 bg-gray-100 hover:bg-gray-200 focus:ring-gray-300'"
-          title="Copiar al portapapeles"
-          aria-label="Copiar JSON al portapapeles"
+          title="Copy JSON"
+          aria-label="Copy JSON"
         >
+          <span v-if="hasCopied">Copied</span>
           <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
           </svg>
@@ -176,13 +182,13 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
             theme.colors.accentHover,
             'focus:ring-primary-500'
           ]"
-          title="Formatear JSON"
-          aria-label="Formatear JSON"
+          title="Format JSON"
+          aria-label="Format JSON"
         >
           <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16m-7 6h7" />
           </svg>
-          <span class="hidden sm:inline">Formatear</span>
+          <span class="hidden sm:inline">Format</span>
         </button>
         <button
           @click="compactJson"
@@ -191,13 +197,13 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
           :class="isDark
             ? 'text-slate-300 bg-slate-700 hover:bg-slate-600 focus:ring-slate-500'
             : 'text-gray-600 bg-gray-100 hover:bg-gray-200 focus:ring-gray-300'"
-          title="Compactar JSON"
-          aria-label="Compactar JSON"
+          title="Compact JSON"
+          aria-label="Compact JSON"
         >
           <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 9V4.5M9 9H4.5M9 9L3.75 3.75M9 15v4.5M9 15H4.5M9 15l-5.25 5.25M15 9h4.5M15 9V4.5M15 9l5.25-5.25M15 15h4.5M15 15v4.5m0-4.5l5.25 5.25" />
           </svg>
-          <span class="hidden sm:inline">Compacto</span>
+          <span class="hidden sm:inline">Compact</span>
         </button>
         <button
           @click="clearJson"
@@ -206,8 +212,8 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
           :class="isDark
             ? 'text-red-400 bg-red-900/30 hover:bg-red-900/50 focus:ring-red-500'
             : 'text-red-600 bg-red-50 hover:bg-red-100 focus:ring-red-300'"
-          title="Limpiar contenido"
-          aria-label="Limpiar contenido"
+          title="Clear input"
+          aria-label="Clear input"
         >
           <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
@@ -219,8 +225,8 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
           :class="isDark
             ? 'text-slate-300 bg-slate-700 hover:bg-slate-600 focus:ring-slate-500'
             : 'text-gray-600 bg-gray-100 hover:bg-gray-200 focus:ring-gray-300'"
-          :title="isFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'"
-          :aria-label="isFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'"
+          :title="isFullscreen ? 'Exit full screen' : 'Full screen'"
+          :aria-label="isFullscreen ? 'Exit full screen' : 'Full screen'"
         >
           <svg v-if="!isFullscreen" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
@@ -234,7 +240,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
 
     <!-- Editor Container -->
     <div
-      class="flex-1 flex rounded-xl overflow-hidden transition-all duration-200 ring-1"
+      class="min-h-72 flex-1 flex rounded-xl overflow-hidden transition-all duration-200 ring-1"
       :class="[
         errorMessage
           ? isDark ? 'ring-red-500/50 bg-red-900/20' : 'ring-red-300 bg-red-50/50'
@@ -282,11 +288,13 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
           @scroll="handleScroll"
           @focus="isFocused = true"
           @blur="isFocused = false"
-          placeholder="Pega o escribe tu JSON aquí..."
+          placeholder="Paste or type JSON…"
           class="absolute inset-0 w-full h-full p-4 font-mono text-sm leading-5 focus:outline-none resize-none bg-transparent whitespace-pre-wrap break-words"
           :class="isDark ? 'placeholder:text-slate-500' : 'placeholder:text-gray-400'"
           :style="{ '-webkit-text-fill-color': 'transparent', color: 'transparent', 'caret-color': isDark ? '#e2e8f0' : '#374151' }"
-          aria-label="Editor de JSON"
+          aria-label="JSON input"
+          :aria-invalid="!!errorMessage"
+          :aria-describedby="errorMessage ? 'json-error' : undefined"
           spellcheck="false"
         ></textarea>
       </div>
@@ -295,7 +303,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
     <!-- Status Messages -->
     <div class="mt-3 min-h-[2rem]">
       <div
-        v-if="errorMessage"
+        v-if="errorMessage" id="json-error"
         class="flex items-start gap-2 p-3 border rounded-lg animate-fade-in"
         :class="isDark ? 'bg-red-900/30 border-red-800' : 'bg-red-50 border-red-200'"
         role="alert"
@@ -311,7 +319,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
           <p
             class="text-sm font-medium"
             :class="isDark ? 'text-red-300' : 'text-red-800'"
-          >Error de sintaxis</p>
+          >Syntax error</p>
           <p
             class="text-xs mt-0.5 truncate"
             :class="isDark ? 'text-red-400' : 'text-red-600'"
@@ -334,11 +342,11 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
         <p
           class="text-sm font-medium"
           :class="isDark ? 'text-emerald-300' : 'text-emerald-700'"
-        >JSON válido</p>
+        >Valid JSON</p>
         <span
           class="ml-auto text-xs tabular-nums"
           :class="isDark ? 'text-emerald-400' : 'text-emerald-600'"
-        >{{ lineNumbers.length }} líneas</span>
+        >{{ lineNumbers.length }} lines</span>
       </div>
       </div>
     </div>

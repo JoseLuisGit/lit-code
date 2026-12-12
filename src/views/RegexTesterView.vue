@@ -109,7 +109,7 @@ const monoBoxClass = 'font-mono text-sm'
 </script>
 
 <template>
-  <div class="max-w-[1800px] mx-auto flex flex-col gap-4 pb-8">
+  <div class="task-page w-full max-w-7xl mx-auto flex flex-col gap-4 pb-8">
     <ToolHeader
       tool-name="Regex Tester"
       tool-description="Test and debug regular expressions with live highlighting"
@@ -131,7 +131,10 @@ const monoBoxClass = 'font-mono text-sm'
         >
           <span class="font-mono text-sm select-none" :class="currentTheme.colors.textMuted">/</span>
           <input
+            aria-label="Regular expression"
             v-model="pattern"
+            :aria-invalid="!!error"
+            :aria-describedby="error ? 'input-error' : undefined"
             type="text"
             spellcheck="false"
             placeholder="Enter a regular expression..."
@@ -151,7 +154,8 @@ const monoBoxClass = 'font-mono text-sm'
             v-for="info in FLAG_INFO"
             :key="info.flag"
             :title="`${info.label} — ${info.description}`"
-            class="w-8 h-8 rounded-lg font-mono text-sm font-semibold transition-all duration-200"
+            class="w-11 h-11 rounded-lg font-mono text-sm font-semibold transition-all duration-200"
+            :aria-pressed="hasFlag(info.flag)"
             :class="hasFlag(info.flag)
               ? 'bg-primary-600 text-white shadow-sm'
               : flagBtnBase"
@@ -162,7 +166,7 @@ const monoBoxClass = 'font-mono text-sm'
 
       <!-- Error -->
       <p
-        v-if="error"
+        v-if="error" id="input-error" role="alert"
         class="text-xs px-3 py-2 rounded-lg transition-colors duration-300"
         :class="isDarkTheme ? 'bg-red-900/40 text-red-300' : 'bg-red-50 text-red-700 border border-red-200'"
       >{{ error.message }}</p>
@@ -176,11 +180,13 @@ const monoBoxClass = 'font-mono text-sm'
       >
         <button
           class="px-5 py-1.5 rounded-lg text-sm font-semibold transition-all duration-200"
+          :aria-pressed="mode === 'match'"
           :class="mode === 'match' ? tabActiveClass : tabInactiveClass"
           @click="mode = 'match'; rightTab = 'matches'"
         >Match</button>
         <button
           class="px-5 py-1.5 rounded-lg text-sm font-semibold transition-all duration-200"
+          :aria-pressed="mode === 'replace'"
           :class="mode === 'replace' ? tabActiveClass : tabInactiveClass"
           @click="mode = 'replace'; rightTab = 'replace'"
         >Replace</button>
@@ -188,7 +194,7 @@ const monoBoxClass = 'font-mono text-sm'
     </div>
 
     <!-- Two-panel layout -->
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
 
       <!-- LEFT: Test string -->
       <div
@@ -232,6 +238,7 @@ const monoBoxClass = 'font-mono text-sm'
           ><code v-html="overlayHtml" /></pre>
           <textarea
             ref="textArea"
+            aria-label="Test text"
             v-model="testText"
             spellcheck="false"
             placeholder="Type or paste text to test against..."
@@ -253,6 +260,7 @@ const monoBoxClass = 'font-mono text-sm'
             :class="currentTheme.colors.textMuted"
           >Replacement</span>
           <input
+            aria-label="Replacement"
             v-model="replacement"
             type="text"
             spellcheck="false"
@@ -282,22 +290,25 @@ const monoBoxClass = 'font-mono text-sm'
           >
             <button
               class="px-3 py-1 rounded-md text-xs font-medium transition-all duration-200"
+              :aria-pressed="rightTab === 'matches'"
               :class="rightTab === 'matches' ? tabActiveClass : tabInactiveClass"
               @click="rightTab = 'matches'"
             >Matches</button>
             <button
               class="px-3 py-1 rounded-md text-xs font-medium transition-all duration-200"
+              :aria-pressed="rightTab === 'replace'"
               :class="rightTab === 'replace' ? tabActiveClass : tabInactiveClass"
               @click="rightTab = 'replace'"
             >Replace</button>
             <button
               class="px-3 py-1 rounded-md text-xs font-medium transition-all duration-200"
+              :aria-pressed="rightTab === 'snippets'"
               :class="rightTab === 'snippets' ? tabActiveClass : tabInactiveClass"
               @click="rightTab = 'snippets'"
             >Code</button>
           </div>
           <button
-            v-if="rightTab === 'snippets' && hasPattern"
+            v-if="rightTab === 'snippets' && hasPattern && !error"
             class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium transition-all duration-200"
             :class="ghostBtn"
             @click="copySnippet"
@@ -326,7 +337,7 @@ const monoBoxClass = 'font-mono text-sm'
                 d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
             </svg>
             <p class="text-xs">
-              {{ !hasPattern ? 'Enter a pattern to start matching' : !hasText ? 'Add a test string' : 'No matches found' }}
+              {{ error ? 'Correct the pattern to see matches' : !hasPattern ? 'Enter a pattern to start matching' : !hasText ? 'Add a test string' : 'No matches found' }}
             </p>
           </div>
 
@@ -415,7 +426,7 @@ const monoBoxClass = 'font-mono text-sm'
           </div>
 
           <div
-            v-if="!hasPattern"
+            v-if="!hasPattern || error"
             class="flex-1 min-h-[180px] flex flex-col items-center justify-center gap-2 transition-colors duration-300"
             :class="currentTheme.colors.textMuted"
           >

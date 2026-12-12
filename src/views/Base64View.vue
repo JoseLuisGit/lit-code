@@ -103,7 +103,7 @@ const textareaClass = computed(() => [
 </script>
 
 <template>
-  <div class="h-[calc(100vh-2rem)] md:h-[calc(100vh-3rem)] lg:h-[calc(100vh-4rem)] max-w-[1800px] mx-auto flex flex-col">
+  <div class="task-page w-full max-w-7xl mx-auto flex flex-col">
     <ToolHeader
       tool-name="Base64"
       tool-description="Encode and decode text or files to/from Base64"
@@ -118,11 +118,13 @@ const textareaClass = computed(() => [
         >
           <button
             class="px-5 py-1.5 rounded-lg text-sm font-semibold transition-all duration-200"
+            :aria-pressed="mode === 'encode'"
             :class="mode === 'encode' ? tabActiveClass : tabInactiveClass"
             @click="mode = 'encode'"
           >Encode</button>
           <button
             class="px-5 py-1.5 rounded-lg text-sm font-semibold transition-all duration-200"
+            :aria-pressed="mode === 'decode'"
             :class="mode === 'decode' ? tabActiveClass : tabInactiveClass"
             @click="mode = 'decode'"
           >Decode</button>
@@ -130,7 +132,7 @@ const textareaClass = computed(() => [
       </div>
 
       <!-- Two-panel layout -->
-      <div class="flex-1 grid grid-cols-1 lg:grid-cols-2 gap-4 overflow-hidden">
+      <div class="flex-1 grid grid-cols-1 md:grid-cols-2 gap-4 overflow-hidden">
 
         <!-- LEFT: Input panel -->
         <div
@@ -149,11 +151,13 @@ const textareaClass = computed(() => [
             >
               <button
                 class="px-3 py-1 rounded-md text-xs font-medium transition-all duration-200"
+                :aria-pressed="inputType === 'text'"
                 :class="inputType === 'text' ? inputToggleActive : inputToggleInactive"
                 @click="inputType = 'text'"
               >Text</button>
               <button
                 class="px-3 py-1 rounded-md text-xs font-medium transition-all duration-200"
+                :aria-pressed="inputType === 'file'"
                 :class="inputType === 'file' ? inputToggleActive : inputToggleInactive"
                 @click="inputType = 'file'"
               >File</button>
@@ -163,7 +167,10 @@ const textareaClass = computed(() => [
           <!-- Text input -->
           <template v-if="inputType === 'text'">
             <textarea
+              aria-label="Input text"
               v-model="inputText"
+              :aria-invalid="!!error"
+              :aria-describedby="error ? 'input-error' : undefined"
               :placeholder="mode === 'encode' ? 'Paste text to encode...' : 'Paste Base64 to decode...'"
               class="flex-1 resize-none"
               :class="textareaClass"
@@ -181,11 +188,13 @@ const textareaClass = computed(() => [
               >
                 <button
                   class="px-2.5 py-0.5 rounded-md text-xs font-mono font-medium transition-all duration-200"
+                  :aria-pressed="lineEnding === 'LF'"
                   :class="lineEnding === 'LF' ? inputToggleActive : inputToggleInactive"
                   @click="lineEnding = 'LF'"
                 >LF</button>
                 <button
                   class="px-2.5 py-0.5 rounded-md text-xs font-mono font-medium transition-all duration-200"
+                  :aria-pressed="lineEnding === 'CRLF'"
                   :class="lineEnding === 'CRLF' ? inputToggleActive : inputToggleInactive"
                   @click="lineEnding = 'CRLF'"
                 >CRLF</button>
@@ -196,7 +205,7 @@ const textareaClass = computed(() => [
           <!-- File input -->
           <template v-else>
             <!-- Dropzone -->
-            <div
+            <label
               v-if="!selectedFile"
               class="flex-1 rounded-xl border-2 border-dashed flex flex-col items-center justify-center gap-3 cursor-pointer transition-all duration-200"
               :class="[
@@ -207,7 +216,6 @@ const textareaClass = computed(() => [
               @dragover.prevent="isDragging = true"
               @dragleave="isDragging = false"
               @drop.prevent="onDrop"
-              @click="fileInput?.click()"
             >
               <svg
                 class="w-10 h-10 transition-colors duration-300"
@@ -228,8 +236,8 @@ const textareaClass = computed(() => [
                   :class="currentTheme.colors.textMuted"
                 >Max 50 MB</p>
               </div>
-              <input ref="fileInput" type="file" class="hidden" @change="onFileChange" />
-            </div>
+              <input ref="fileInput" type="file" aria-label="Choose file" class="sr-only" @change="onFileChange" />
+            </label>
 
             <!-- File selected -->
             <div
@@ -276,7 +284,7 @@ const textareaClass = computed(() => [
             </button>
 
             <p
-              v-if="error"
+              v-if="error" id="input-error" role="alert"
               class="text-xs px-3 py-2 rounded-lg transition-colors duration-300"
               :class="isDarkTheme ? 'bg-red-900/40 text-red-300' : 'bg-red-50 text-red-700 border border-red-200'"
             >{{ error }}</p>
@@ -352,6 +360,7 @@ const textareaClass = computed(() => [
           <!-- Output textarea -->
           <textarea
             v-if="hasOutput"
+            aria-label="Output"
             :value="outputText"
             readonly
             class="flex-1 resize-none"

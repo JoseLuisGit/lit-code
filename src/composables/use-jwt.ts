@@ -1,4 +1,5 @@
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
+import { copyText } from './use-clipboard'
 import { decodeJwt, analyzeClaims } from '../utils/jwt'
 import type { ClaimAnalysis, DecodedJwt, JwtExample } from '../types/jwt'
 
@@ -31,9 +32,11 @@ export function useJwt() {
   const hasToken = computed(() => token.value.trim().length > 0)
   const isValid = computed(() => result.value.ok)
 
+  watch(token, () => { hasCopied.value = false })
+
   async function copyValue(value: string, label: string): Promise<void> {
     if (!value) return
-    await navigator.clipboard.writeText(value)
+    if (!await copyText(value)) return
     copiedLabel.value = label
     hasCopied.value = true
     setTimeout(() => { hasCopied.value = false }, 2000)
