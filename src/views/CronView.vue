@@ -75,14 +75,14 @@ const zoneOptions: { value: CronZone; label: string }[] = [
 </script>
 
 <template>
-  <div class="h-[calc(100vh-2rem)] md:h-[calc(100vh-3rem)] lg:h-[calc(100vh-4rem)] max-w-[1800px] mx-auto flex flex-col">
+  <div class="task-page w-full max-w-7xl mx-auto flex flex-col">
     <ToolHeader
       tool-name="Cron Explainer"
       tool-description="Explain cron expressions in plain English and preview the next run times in local time or UTC"
     />
 
     <div class="flex-1 overflow-y-auto pb-4">
-      <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-4 items-start">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
 
         <!-- Expression panel -->
         <div
@@ -98,6 +98,8 @@ const zoneOptions: { value: CronZone; label: string }[] = [
           <input
             id="cron-input"
             v-model="input"
+            :aria-invalid="!!expressionError"
+            :aria-describedby="expressionError ? 'input-error' : undefined"
             data-testid="cron-input"
             type="text"
             spellcheck="false"
@@ -119,7 +121,7 @@ const zoneOptions: { value: CronZone; label: string }[] = [
           </div>
 
           <p
-            v-if="expressionError"
+            v-if="expressionError" id="input-error"
             role="alert"
             class="text-xs px-3 py-2 rounded-lg transition-colors duration-300"
             :class="isDarkTheme ? 'bg-red-900/40 text-red-300' : 'bg-red-50 text-red-700 border border-red-200'"
@@ -200,17 +202,6 @@ const zoneOptions: { value: CronZone; label: string }[] = [
               </tr>
             </tbody>
           </table>
-
-          <!-- Example chips -->
-          <div class="flex flex-wrap gap-1.5 pt-1">
-            <button
-              v-for="example in cronExamples"
-              :key="example.id"
-              class="px-2.5 py-1 rounded-lg text-xs font-mono transition-all duration-200"
-              :class="chipClass"
-              @click="applyExample(example.expression)"
-            >{{ example.label }}</button>
-          </div>
         </div>
 
         <!-- Next runs panel -->
@@ -269,6 +260,19 @@ const zoneOptions: { value: CronZone; label: string }[] = [
         </div>
 
       </div>
+      <details class="mt-4" :class="currentTheme.colors.textPrimary">
+        <summary class="cursor-pointer text-sm font-semibold">Examples</summary>
+        <!-- Example chips -->
+        <div class="flex flex-wrap gap-1.5 pt-1">
+          <button
+            v-for="example in cronExamples"
+            :key="example.id"
+            class="px-2.5 py-1 rounded-lg text-xs font-mono transition-all duration-200"
+            :class="chipClass"
+            @click="applyExample(example.expression)"
+          >{{ example.label }}</button>
+        </div>
+      </details>
     </div>
   </div>
 </template>

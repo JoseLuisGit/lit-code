@@ -73,7 +73,7 @@ watch(currentPairIndex, (pairIdx) => {
 </script>
 
 <template>
-  <div class="h-[calc(100vh-2rem)] md:h-[calc(100vh-3rem)] lg:h-[calc(100vh-4rem)] max-w-[1800px] mx-auto flex flex-col">
+  <div class="task-page w-full max-w-7xl mx-auto flex flex-col">
     <ToolHeader
       tool-name="Text Compare"
       tool-description="Compare two texts with line and character-level diff"
@@ -81,13 +81,14 @@ watch(currentPairIndex, (pairIdx) => {
 
     <div class="flex-1 flex flex-col gap-3 overflow-hidden">
       <!-- Input textareas -->
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-3" style="flex-shrink: 0;">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3" style="flex-shrink: 0;">
         <div class="flex flex-col gap-1">
-          <label
+          <label for="original-text"
             class="text-xs font-semibold uppercase tracking-wide transition-colors duration-300"
             :class="currentTheme.colors.textMuted"
           >Original</label>
           <textarea
+            id="original-text"
             v-model="originalText"
             placeholder="Paste original text here..."
             rows="6"
@@ -102,11 +103,12 @@ watch(currentPairIndex, (pairIdx) => {
           />
         </div>
         <div class="flex flex-col gap-1">
-          <label
+          <label for="modified-text"
             class="text-xs font-semibold uppercase tracking-wide transition-colors duration-300"
             :class="currentTheme.colors.textMuted"
           >Modified</label>
           <textarea
+            id="modified-text"
             v-model="modifiedText"
             placeholder="Paste modified text here..."
             rows="6"
@@ -195,7 +197,7 @@ watch(currentPairIndex, (pairIdx) => {
       </div>
 
       <!-- Output panels -->
-      <div class="flex-1 grid grid-cols-1 lg:grid-cols-2 gap-3 overflow-hidden">
+      <div class="flex-1 grid grid-cols-1 md:grid-cols-2 gap-3 overflow-hidden">
         <DiffOutputPanel
           ref="leftPanel"
           :lines="leftLines"

@@ -14,14 +14,14 @@ const isDarkTheme = computed(() =>
 </script>
 
 <template>
-  <div class="h-[calc(100vh-2rem)] md:h-[calc(100vh-3rem)] lg:h-[calc(100vh-4rem)] max-w-[1800px] mx-auto flex flex-col">
+  <div class="task-page w-full max-w-7xl mx-auto flex flex-col">
     <ToolHeader
       tool-name="JSON Viewer"
       tool-description="Visualize and explore JSON structures interactively"
     />
 
     <!-- Main Content - Two Columns -->
-    <main class="flex-1 grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-6 overflow-hidden">
+    <main class="flex-1 grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6 overflow-hidden">
       <!-- Left Panel - JSON Input -->
       <section
         class="rounded-2xl p-4 md:p-6 flex flex-col overflow-hidden transition-all duration-300"

@@ -126,13 +126,13 @@ function timeRows(): { label: string; claim: ClaimTime }[] {
 </script>
 
 <template>
-  <div class="max-w-[1800px] mx-auto flex flex-col gap-4 pb-8">
+  <div class="task-page w-full max-w-7xl mx-auto flex flex-col gap-4 pb-8">
     <ToolHeader
       tool-name="JWT Decoder"
       tool-description="Decode and inspect JSON Web Tokens"
     />
 
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
 
       <!-- LEFT: Token input -->
       <div
@@ -160,7 +160,10 @@ function timeRows(): { label: string; claim: ClaimTime }[] {
         </div>
 
         <textarea
+          aria-label="JWT token"
           v-model="token"
+          :aria-invalid="!!error"
+          :aria-describedby="error ? 'input-error' : undefined"
           spellcheck="false"
           placeholder="Paste a JWT (eyJhbGciOi...)"
           class="flex-1 min-h-[280px] lg:min-h-[400px] resize-none"
@@ -168,7 +171,7 @@ function timeRows(): { label: string; claim: ClaimTime }[] {
         />
 
         <p
-          v-if="error"
+          v-if="error" id="input-error" role="alert"
           class="text-xs px-3 py-2 rounded-lg transition-colors duration-300"
           :class="isDarkTheme ? 'bg-red-900/40 text-red-300' : 'bg-red-50 text-red-700 border border-red-200'"
         >{{ error }}</p>

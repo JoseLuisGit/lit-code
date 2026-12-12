@@ -1,4 +1,5 @@
 import { ref, computed, watch } from 'vue'
+import { copyText } from './use-clipboard'
 import {
   encodeText,
   encodeFile,
@@ -52,7 +53,10 @@ export function useBase64() {
       : 'decoded.txt'
   })
 
+  let revision = 0
+
   async function process(): Promise<void> {
+    const request = ++revision
     error.value = null
     outputText.value = ''
     isProcessing.value = true
@@ -62,7 +66,8 @@ export function useBase64() {
         if (inputType.value === 'text') {
           outputText.value = encodeText(inputText.value, lineEnding.value)
         } else if (selectedFile.value) {
-          outputText.value = await encodeFile(selectedFile.value)
+          const result = await encodeFile(selectedFile.value)
+          if (request === revision) outputText.value = result
         }
       } else {
         if (inputType.value === 'file' && selectedFile.value) {
@@ -77,21 +82,22 @@ export function useBase64() {
             ? inputText.value
             : await decodeFileContent(selectedFile.value!)
 
-        outputText.value = decodeBase64(raw)
+        if (request === revision) outputText.value = decodeBase64(raw)
       }
     } catch {
+      if (request !== revision) return
       error.value =
         mode.value === 'decode'
           ? 'Invalid Base64 input — check the content and try again.'
           : 'Failed to encode the input.'
     } finally {
-      isProcessing.value = false
+      if (request === revision) isProcessing.value = false
     }
   }
 
   async function copyOutput(): Promise<void> {
     if (!outputText.value) return
-    await navigator.clipboard.writeText(outputText.value)
+    if (!await copyText(outputText.value)) return
     hasCopied.value = true
     setTimeout(() => { hasCopied.value = false }, 2000)
   }
@@ -109,7 +115,15 @@ export function useBase64() {
     hasCopied.value = false
   }
 
-  watch([mode, inputType], clearAll)
+  watch([inputText, lineEnding, selectedFile], () => {
+    revision++
+    outputText.value = ''
+    error.value = null
+    isProcessing.value = false
+    hasCopied.value = false
+  }, { flush: 'sync' })
+
+  watch([mode, inputType], clearAll, { flush: 'sync' })
 
   return {
     mode,

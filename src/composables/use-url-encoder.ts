@@ -1,4 +1,5 @@
 import { ref, computed, watch } from 'vue'
+import { copyText } from './use-clipboard'
 import { encodeUrl, decodeUrl } from '../utils/url-encoder'
 import type { UrlMethod } from '../utils/url-encoder'
 
@@ -30,9 +31,11 @@ export function useUrlEncoder() {
   const error = computed(() => result.value.error)
   const hasOutput = computed(() => outputText.value.length > 0)
 
+  watch(outputText, () => { hasCopied.value = false })
+
   async function copyOutput(): Promise<void> {
     if (!hasOutput.value) return
-    await navigator.clipboard.writeText(outputText.value)
+    if (!await copyText(outputText.value)) return
     hasCopied.value = true
     setTimeout(() => { hasCopied.value = false }, 2000)
   }

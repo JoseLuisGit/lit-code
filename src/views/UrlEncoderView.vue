@@ -69,7 +69,7 @@ const textareaClass = computed(() => [
 </script>
 
 <template>
-  <div class="h-[calc(100vh-2rem)] md:h-[calc(100vh-3rem)] lg:h-[calc(100vh-4rem)] max-w-[1800px] mx-auto flex flex-col">
+  <div class="task-page w-full max-w-7xl mx-auto flex flex-col">
     <ToolHeader
       tool-name="URL Encoder/Decoder"
       tool-description="Percent-encode and decode text with a live preview"
@@ -84,11 +84,13 @@ const textareaClass = computed(() => [
         >
           <button
             class="px-5 py-1.5 rounded-lg text-sm font-semibold transition-all duration-200"
+            :aria-pressed="mode === 'encode'"
             :class="mode === 'encode' ? tabActiveClass : tabInactiveClass"
             @click="mode = 'encode'"
           >Encode</button>
           <button
             class="px-5 py-1.5 rounded-lg text-sm font-semibold transition-all duration-200"
+            :aria-pressed="mode === 'decode'"
             :class="mode === 'decode' ? tabActiveClass : tabInactiveClass"
             @click="mode = 'decode'"
           >Decode</button>
@@ -101,11 +103,13 @@ const textareaClass = computed(() => [
           >
             <button
               class="px-3 py-1 rounded-md text-xs font-mono font-medium transition-all duration-200"
+              :aria-pressed="method === 'component'"
               :class="method === 'component' ? toggleActiveClass : toggleInactiveClass"
               @click="method = 'component'"
             >encodeURIComponent</button>
             <button
               class="px-3 py-1 rounded-md text-xs font-mono font-medium transition-all duration-200"
+              :aria-pressed="method === 'uri'"
               :class="method === 'uri' ? toggleActiveClass : toggleInactiveClass"
               @click="method = 'uri'"
             >encodeURI</button>
@@ -122,7 +126,7 @@ const textareaClass = computed(() => [
       </div>
 
       <!-- Input / Output panels -->
-      <div class="flex-1 grid grid-cols-1 lg:grid-cols-2 gap-4 overflow-hidden">
+      <div class="flex-1 grid grid-cols-1 md:grid-cols-2 gap-4 overflow-hidden">
         <div
           class="rounded-2xl p-4 md:p-5 flex flex-col gap-3 overflow-hidden transition-all duration-300"
           :class="cardClass"
@@ -132,11 +136,19 @@ const textareaClass = computed(() => [
             :class="currentTheme.colors.textMuted"
           >Input</span>
           <textarea
+            aria-label="Input text"
             v-model="inputText"
+            :aria-invalid="!!error"
+            :aria-describedby="error ? 'input-error' : undefined"
             :placeholder="mode === 'encode' ? 'Paste text to encode...' : 'Paste percent-encoded text to decode...'"
             class="flex-1 resize-none"
             :class="textareaClass"
           />
+          <p
+            v-if="error" id="input-error" role="alert"
+            class="text-xs px-3 py-2 rounded-lg flex-shrink-0 transition-colors duration-300"
+            :class="isDarkTheme ? 'bg-red-900/40 text-red-300' : 'bg-red-50 text-red-700 border border-red-200'"
+          >{{ error }}</p>
           <div class="flex-shrink-0 flex justify-end">
             <span
               class="text-[11px] transition-colors duration-300"
@@ -179,12 +191,6 @@ const textareaClass = computed(() => [
             </div>
           </div>
 
-          <p
-            v-if="error"
-            class="text-xs px-3 py-2 rounded-lg flex-shrink-0 transition-colors duration-300"
-            :class="isDarkTheme ? 'bg-red-900/40 text-red-300' : 'bg-red-50 text-red-700 border border-red-200'"
-          >{{ error }}</p>
-
           <div
             v-if="!hasOutput && !error"
             class="flex-1 flex flex-col items-center justify-center gap-2 transition-colors duration-300"
@@ -199,6 +205,7 @@ const textareaClass = computed(() => [
 
           <textarea
             v-if="hasOutput"
+            aria-label="Output"
             :value="outputText"
             readonly
             class="flex-1 resize-none"
@@ -215,11 +222,11 @@ const textareaClass = computed(() => [
       </div>
 
       <!-- Reference table -->
-      <div
+      <details
         class="rounded-2xl p-4 md:p-5 flex-shrink-0 transition-all duration-300"
         :class="cardClass"
       >
-        <div class="flex items-center justify-between mb-3">
+        <summary class="cursor-pointer py-2">
           <span
             class="text-xs font-semibold uppercase tracking-wide transition-colors duration-300"
             :class="currentTheme.colors.textMuted"
@@ -228,7 +235,7 @@ const textareaClass = computed(() => [
             class="text-[11px] transition-colors duration-300"
             :class="currentTheme.colors.textMuted"
           >{{ URL_SPECIAL_CHARACTERS.length }} characters</span>
-        </div>
+        </summary>
         <div class="max-h-40 overflow-y-auto">
           <table class="w-full text-left text-xs">
             <thead>
@@ -259,7 +266,7 @@ const textareaClass = computed(() => [
             </tbody>
           </table>
         </div>
-      </div>
+      </details>
     </div>
   </div>
 </template>

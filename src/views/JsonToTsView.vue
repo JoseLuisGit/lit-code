@@ -30,7 +30,7 @@ const toggles = [
 </script>
 
 <template>
-  <div class="max-w-[1800px] mx-auto flex flex-col gap-4 pb-8">
+  <div class="task-page w-full max-w-7xl mx-auto flex flex-col gap-4 pb-8">
     <ToolHeader
       tool-name="JSON to TypeScript"
       tool-description="Generate TypeScript types from JSON, live"
@@ -38,25 +38,12 @@ const toggles = [
 
     <!-- Options bar -->
     <div class="rounded-2xl p-4 md:p-5 flex flex-wrap items-center gap-3 transition-all duration-300" :class="cardClass">
-      <label class="flex items-center gap-2 text-sm" :class="currentTheme.colors.textSecondary">
-        Root name
-        <input
-          v-model="options.rootName"
-          type="text"
-          spellcheck="false"
-          class="rounded-lg px-2 py-1 font-mono text-sm outline-none w-32 focus:ring-2 focus:ring-primary-500/50"
-          :class="[
-            currentTheme.colors.bgCard, currentTheme.colors.textPrimary,
-            isDarkTheme ? 'ring-1 ring-white/10' : 'border border-white/50',
-          ]"
-        />
-      </label>
-
       <div class="inline-flex rounded-lg p-0.5 gap-0.5" :class="isDarkTheme ? 'bg-white/10' : 'bg-black/5'">
         <button
           v-for="style in (['interface', 'type'] as const)"
           :key="style"
           class="px-3 py-1 rounded-md text-xs font-medium transition-all duration-200"
+          :aria-pressed="options.style === style"
           :class="options.style === style
             ? (isDarkTheme ? 'bg-white/15 text-white' : 'bg-white text-gray-900 shadow-sm')
             : (isDarkTheme ? 'text-gray-400' : 'text-gray-500')"
@@ -64,15 +51,34 @@ const toggles = [
         >{{ style }}</button>
       </div>
 
-      <label
-        v-for="toggle in toggles"
-        :key="toggle.key"
-        class="flex items-center gap-1.5 text-sm cursor-pointer"
-        :class="currentTheme.colors.textSecondary"
-      >
-        <input v-model="options[toggle.key]" type="checkbox" class="accent-primary-600" />
-        {{ toggle.label }}
-      </label>
+      <details>
+        <summary class="cursor-pointer font-medium text-sm" :class="currentTheme.colors.textPrimary">Generation options</summary>
+        <div class="flex flex-wrap gap-3 py-2">
+          <label class="flex items-center gap-2 text-sm" :class="currentTheme.colors.textSecondary">
+            Root name
+            <input
+              v-model="options.rootName"
+              type="text"
+              spellcheck="false"
+              class="rounded-lg px-2 py-1 font-mono text-sm outline-none w-32 focus:ring-2 focus:ring-primary-500/50"
+              :class="[
+                currentTheme.colors.bgCard, currentTheme.colors.textPrimary,
+                isDarkTheme ? 'ring-1 ring-white/10' : 'border border-white/50',
+              ]"
+            />
+          </label>
+
+          <label
+            v-for="toggle in toggles"
+            :key="toggle.key"
+            class="flex items-center gap-1.5 text-sm cursor-pointer"
+            :class="currentTheme.colors.textSecondary"
+          >
+            <input v-model="options[toggle.key]" type="checkbox" class="accent-primary-600" />
+            {{ toggle.label }}
+          </label>
+        </div>
+      </details>
 
       <div class="ml-auto flex items-center gap-2">
         <button class="px-2.5 py-1 rounded-lg text-xs font-medium transition-all duration-200"
@@ -85,12 +91,15 @@ const toggles = [
     </div>
 
     <!-- Two-panel -->
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
       <!-- Input -->
       <div class="rounded-2xl p-4 md:p-5 flex flex-col gap-3 transition-all duration-300" :class="cardClass">
         <span class="text-xs font-semibold uppercase tracking-wide" :class="currentTheme.colors.textMuted">JSON</span>
         <textarea
+          aria-label="JSON input"
           v-model="jsonText"
+          :aria-invalid="!!errorMessage"
+          :aria-describedby="errorMessage ? 'input-error' : undefined"
           spellcheck="false"
           placeholder="Paste JSON here..."
           class="flex-1 min-h-[300px] lg:min-h-[440px] resize-none rounded-xl p-3 outline-none focus:ring-2 focus:ring-primary-500/50"
@@ -99,7 +108,7 @@ const toggles = [
             isDarkTheme ? 'ring-1 ring-white/10 placeholder:text-gray-600' : 'border border-white/50 placeholder:text-gray-300',
           ]"
         />
-        <p v-if="errorMessage" class="text-xs px-3 py-2 rounded-lg"
+        <p v-if="errorMessage" id="input-error" role="alert" class="text-xs px-3 py-2 rounded-lg"
           :class="isDarkTheme ? 'bg-red-900/40 text-red-300' : 'bg-red-50 text-red-700 border border-red-200'"
         >{{ errorMessage }}</p>
       </div>
@@ -121,7 +130,7 @@ const toggles = [
             monoBoxClass, currentTheme.colors.textPrimary,
             isDarkTheme ? 'ring-1 ring-white/10' : 'border border-white/50',
           ]"
-        >{{ output }}</pre>
+        >{{ output || 'Paste valid JSON to generate TypeScript.' }}</pre>
       </div>
     </div>
   </div>

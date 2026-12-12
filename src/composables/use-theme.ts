@@ -63,7 +63,7 @@ export interface Theme {
 const themes: Record<ThemeName, Theme> = {
   light: {
     name: 'light',
-    label: 'Claro',
+    label: 'Light',
     icon: '☀️',
     colors: {
       bgPrimary: 'from-slate-50 via-primary-50/30 to-slate-100',
@@ -73,7 +73,7 @@ const themes: Record<ThemeName, Theme> = {
       bgCardHover: 'hover:shadow-soft-lg',
       textPrimary: 'text-gray-900',
       textSecondary: 'text-gray-700',
-      textMuted: 'text-gray-500',
+      textMuted: 'text-gray-600',
       accent: 'bg-primary-600',
       accentHover: 'hover:bg-primary-700',
       accentLight: 'bg-primary-100',
@@ -103,7 +103,7 @@ const themes: Record<ThemeName, Theme> = {
   },
   dark: {
     name: 'dark',
-    label: 'Oscuro',
+    label: 'Dark',
     icon: '🌙',
     colors: {
       bgPrimary: 'from-gray-900 via-gray-900 to-gray-950',
@@ -113,7 +113,7 @@ const themes: Record<ThemeName, Theme> = {
       bgCardHover: 'hover:bg-gray-800',
       textPrimary: 'text-gray-100',
       textSecondary: 'text-gray-300',
-      textMuted: 'text-gray-500',
+      textMuted: 'text-gray-300',
       accent: 'bg-primary-500',
       accentHover: 'hover:bg-primary-400',
       accentLight: 'bg-primary-900/50',
@@ -143,7 +143,7 @@ const themes: Record<ThemeName, Theme> = {
   },
   midnight: {
     name: 'midnight',
-    label: 'Medianoche',
+    label: 'Midnight',
     icon: '🌌',
     colors: {
       bgPrimary: 'from-slate-950 via-indigo-950 to-slate-950',
@@ -153,7 +153,7 @@ const themes: Record<ThemeName, Theme> = {
       bgCardHover: 'hover:bg-slate-800/80',
       textPrimary: 'text-slate-100',
       textSecondary: 'text-slate-300',
-      textMuted: 'text-slate-500',
+      textMuted: 'text-slate-300',
       accent: 'bg-indigo-500',
       accentHover: 'hover:bg-indigo-400',
       accentLight: 'bg-indigo-900/50',
@@ -183,7 +183,7 @@ const themes: Record<ThemeName, Theme> = {
   },
   forest: {
     name: 'forest',
-    label: 'Bosque',
+    label: 'Forest',
     icon: '🌲',
     colors: {
       bgPrimary: 'from-emerald-50 via-green-50 to-teal-50',
@@ -193,7 +193,7 @@ const themes: Record<ThemeName, Theme> = {
       bgCardHover: 'hover:shadow-lg hover:shadow-emerald-100',
       textPrimary: 'text-emerald-950',
       textSecondary: 'text-emerald-800',
-      textMuted: 'text-emerald-600',
+      textMuted: 'text-emerald-800',
       accent: 'bg-emerald-600',
       accentHover: 'hover:bg-emerald-700',
       accentLight: 'bg-emerald-100',
@@ -223,7 +223,7 @@ const themes: Record<ThemeName, Theme> = {
   },
   sunset: {
     name: 'sunset',
-    label: 'Atardecer',
+    label: 'Sunset',
     icon: '🌅',
     colors: {
       bgPrimary: 'from-orange-50 via-rose-50 to-purple-50',
@@ -233,7 +233,7 @@ const themes: Record<ThemeName, Theme> = {
       bgCardHover: 'hover:shadow-lg hover:shadow-orange-100',
       textPrimary: 'text-gray-900',
       textSecondary: 'text-gray-700',
-      textMuted: 'text-gray-500',
+      textMuted: 'text-gray-600',
       accent: 'bg-orange-500',
       accentHover: 'hover:bg-orange-600',
       accentLight: 'bg-orange-100',

@@ -1,5 +1,6 @@
 import { computed, onUnmounted, ref, watch } from 'vue'
 import type { ComputedRef, Ref } from 'vue'
+import { copyText } from './use-clipboard'
 import { buildBreakdown, describeCron, formatRun, nextRuns, parseCron } from '../utils/cron'
 import { formatRelative } from '../utils/timestamp'
 import type {
@@ -104,7 +105,7 @@ export function useCron(): UseCron {
     const text = summary.value
     if (text === null) return
     try {
-      await navigator.clipboard.writeText(text)
+      if (!await copyText(text)) throw new Error('Clipboard unavailable')
       if (disposed || currentAction !== actionId) return
       error.value = null
       copyStatus.value = 'Description copied.'

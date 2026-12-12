@@ -1,4 +1,5 @@
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
+import { copyText } from './use-clipboard'
 import { useJsonValidator } from './use-json-validator'
 import { inferSchema } from '../utils/ts-schema-infer'
 import { renderTypeScript } from '../utils/ts-schema-render'
@@ -25,9 +26,11 @@ export function useJsonToTs() {
     jsonText.value = exampleJson
   }
 
+  watch(output, () => { hasCopied.value = false })
+
   async function copyOutput(): Promise<void> {
     if (!output.value) return
-    await navigator.clipboard.writeText(output.value)
+    if (!await copyText(output.value)) return
     hasCopied.value = true
     setTimeout(() => { hasCopied.value = false }, 2000)
   }

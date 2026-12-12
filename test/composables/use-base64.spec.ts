@@ -156,4 +156,17 @@ describe('useBase64 — copy and clearing', () => {
     expect(b64.outputText.value).toBe('')
     expect(b64.error.value).toBeNull()
   })
+
+  it('clears a processed result as soon as the input changes', async () => {
+    // given
+    const b64 = useBase64()
+    b64.inputText.value = 'first'
+    await b64.process()
+
+    // when
+    b64.inputText.value = 'second'
+
+    // then
+    expect(b64.hasOutput.value).toBe(false)
+  })
 })

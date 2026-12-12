@@ -72,12 +72,8 @@ const routes: RouteRecordRaw[] = [
   },
 ]
 
-function scrollToTop() {
-  return { top: 0 }
-}
-
 export const router = createRouter({
   history: createWebHashHistory(import.meta.env.BASE_URL),
   routes,
-  scrollBehavior: scrollToTop,
+  scrollBehavior: to => to.name === 'home' ? false : { top: 0 },
 })

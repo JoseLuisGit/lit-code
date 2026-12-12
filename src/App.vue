@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { RouterView } from 'vue-router'
+import ClipboardFeedback from './components/ClipboardFeedback.vue'
 import { useTheme } from './composables/use-theme'
 
 const { currentTheme } = useTheme()
@@ -8,8 +9,10 @@ const { currentTheme } = useTheme()
 <template>
   <div
     class="min-h-screen w-full bg-gradient-to-br p-4 md:p-6 lg:p-8 transition-colors duration-300"
-    :class="currentTheme.colors.bgPrimary"
+    :data-theme="currentTheme.name"
+    :class="[currentTheme.colors.bgPrimary, currentTheme.colors.textPrimary]"
   >
+    <ClipboardFeedback :key="$route.path" />
     <RouterView v-slot="{ Component, route }">
       <Transition name="view" mode="out-in">
         <component :is="Component" :key="route.path" />

@@ -1,4 +1,5 @@
 import { onUnmounted, ref } from 'vue'
+import { copyText } from './use-clipboard'
 import { generateUuids } from '../utils/uuid'
 
 export function useUuidGenerator() {
@@ -48,7 +49,7 @@ export function useUuidGenerator() {
     const currentAction = beginAction()
     if (!value) return
     try {
-      await navigator.clipboard.writeText(value)
+      if (!await copyText(value)) throw new Error('Clipboard unavailable')
       if (disposed || currentAction !== actionId) return
       error.value = null
       copyStatus.value = confirmation

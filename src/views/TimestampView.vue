@@ -80,14 +80,119 @@ const detectedLabel = computed<string>(() => {
 </script>
 
 <template>
-  <div class="h-[calc(100vh-2rem)] md:h-[calc(100vh-3rem)] lg:h-[calc(100vh-4rem)] max-w-[1800px] mx-auto flex flex-col">
+  <div class="task-page w-full max-w-7xl mx-auto flex flex-col">
     <ToolHeader
       tool-name="Timestamp Converter"
       tool-description="Convert Unix timestamps to human-readable dates and back — local time, UTC, ISO 8601"
     />
 
     <div class="flex-1 overflow-y-auto pb-4">
-      <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-4 items-start">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+
+        <!-- Converter panel -->
+        <div
+          class="rounded-2xl p-4 md:p-5 flex flex-col gap-3 transition-all duration-300"
+          :class="cardClass"
+        >
+          <div class="flex items-center justify-between gap-3">
+            <span
+              class="text-xs font-semibold uppercase tracking-wide transition-colors duration-300"
+              :class="currentTheme.colors.textMuted"
+            >Convert</span>
+
+            <!-- Unit override toggle -->
+            <div
+              class="inline-flex rounded-lg p-0.5 gap-0.5 transition-colors duration-300 flex-shrink-0"
+              :class="isDarkTheme ? 'bg-white/10' : 'bg-black/5'"
+            >
+              <button
+                v-for="opt in unitOptions"
+                :key="opt.value"
+                class="px-2.5 py-1 rounded-md text-xs font-medium transition-all duration-200"
+                :aria-pressed="unitMode === opt.value"
+                :class="unitMode === opt.value ? toggleActiveClass : toggleInactiveClass"
+                @click="unitMode = opt.value"
+              >{{ opt.label }}</button>
+            </div>
+          </div>
+
+          <input
+            aria-label="Timestamp or date"
+            v-model="input"
+            :aria-invalid="!!error"
+            :aria-describedby="error ? 'input-error' : undefined"
+            type="text"
+            spellcheck="false"
+            autocomplete="off"
+            placeholder='Try "1733630400", "1733630400000", or "2026-12-08 14:30"'
+            :class="inputClass"
+          />
+
+          <div class="flex items-center justify-between gap-2 min-h-[1.25rem]">
+            <p v-if="hasInput && !error" class="text-xs transition-colors duration-300" :class="currentTheme.colors.textMuted">
+              {{ detectedLabel }}
+            </p>
+            <button
+              v-if="hasInput"
+              class="px-2.5 py-1 rounded-lg text-xs font-medium transition-all duration-200 flex-shrink-0"
+              :class="ghostBtn"
+              @click="clearAll"
+            >Clear</button>
+          </div>
+
+          <p
+            v-if="error" id="input-error" role="alert"
+            class="text-xs px-3 py-2 rounded-lg transition-colors duration-300"
+            :class="isDarkTheme ? 'bg-red-900/40 text-red-300' : 'bg-red-50 text-red-700 border border-red-200'"
+          >{{ error }}</p>
+
+          <div
+            v-if="!hasInput && !error"
+            class="flex flex-col items-center justify-center gap-2 py-8 transition-colors duration-300"
+            :class="currentTheme.colors.textMuted"
+          >
+            <svg class="w-10 h-10 opacity-30" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
+                d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            <p class="text-xs">Enter a Unix timestamp or date to convert</p>
+          </div>
+
+          <!-- Output rows -->
+          <div v-if="isValid && converted" class="flex flex-col gap-2">
+            <button
+              v-for="row in outputRows"
+              :key="row.label"
+              :aria-label="`Copy ${row.label}: ${row.value}`"
+              @click="copyValue(row.value, row.label)"
+              class="flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl transition-all duration-200 group text-left"
+              :class="isDarkTheme ? 'bg-white/5 hover:bg-white/10' : 'bg-black/[0.03] hover:bg-black/[0.06]'"
+            >
+              <span class="flex flex-col items-start min-w-0">
+                <span
+                  class="text-[10px] font-semibold uppercase tracking-wide transition-colors duration-300"
+                  :class="currentTheme.colors.textMuted"
+                >{{ row.label }}</span>
+                <span
+                  class="font-mono text-sm tabular-nums break-all transition-colors duration-300"
+                  :class="currentTheme.colors.textPrimary"
+                >{{ row.value }}</span>
+              </span>
+              <svg
+                v-if="!hasCopied || copiedLabel !== row.label"
+                class="w-4 h-4 flex-shrink-0 opacity-80 group-hover:opacity-100 transition-opacity duration-200"
+                :class="currentTheme.colors.textMuted"
+                fill="none" viewBox="0 0 24 24" stroke="currentColor"
+              >
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+              </svg>
+              <svg v-else class="w-4 h-4 flex-shrink-0 text-green-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+              </svg>
+            </button>
+          </div>
+        </div>
 
         <!-- Now panel -->
         <div
@@ -116,6 +221,8 @@ const detectedLabel = computed<string>(() => {
                 { label: 'Epoch milliseconds', value: epochMillisecondsNow },
               ]"
               :key="row.label"
+              :aria-label="`Copy ${row.label}: ${row.value}`"
+              @click="copyValue(row.value, row.label)"
               class="flex items-center justify-between gap-3 px-3 py-2 rounded-xl transition-all duration-200 group"
               :class="isDarkTheme ? 'bg-white/5 hover:bg-white/10' : 'bg-black/[0.03] hover:bg-black/[0.06]'"
             >
@@ -131,7 +238,7 @@ const detectedLabel = computed<string>(() => {
               </span>
               <svg
                 v-if="!hasCopied || copiedLabel !== row.label"
-                class="w-4 h-4 flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity duration-200"
+                class="w-4 h-4 flex-shrink-0 opacity-80 group-hover:opacity-100 transition-opacity duration-200"
                 :class="currentTheme.colors.textMuted"
                 fill="none" viewBox="0 0 24 24" stroke="currentColor"
               >
@@ -150,107 +257,6 @@ const detectedLabel = computed<string>(() => {
             @click="useNow"
           >Use current time</button>
         </div>
-
-        <!-- Converter panel -->
-        <div
-          class="rounded-2xl p-4 md:p-5 flex flex-col gap-3 transition-all duration-300"
-          :class="cardClass"
-        >
-          <div class="flex items-center justify-between gap-3">
-            <span
-              class="text-xs font-semibold uppercase tracking-wide transition-colors duration-300"
-              :class="currentTheme.colors.textMuted"
-            >Convert</span>
-
-            <!-- Unit override toggle -->
-            <div
-              class="inline-flex rounded-lg p-0.5 gap-0.5 transition-colors duration-300 flex-shrink-0"
-              :class="isDarkTheme ? 'bg-white/10' : 'bg-black/5'"
-            >
-              <button
-                v-for="opt in unitOptions"
-                :key="opt.value"
-                class="px-2.5 py-1 rounded-md text-xs font-medium transition-all duration-200"
-                :class="unitMode === opt.value ? toggleActiveClass : toggleInactiveClass"
-                @click="unitMode = opt.value"
-              >{{ opt.label }}</button>
-            </div>
-          </div>
-
-          <input
-            v-model="input"
-            type="text"
-            spellcheck="false"
-            autocomplete="off"
-            placeholder='Try "1733630400", "1733630400000", or "2026-12-08 14:30"'
-            :class="inputClass"
-          />
-
-          <div class="flex items-center justify-between gap-2 min-h-[1.25rem]">
-            <p v-if="hasInput && !error" class="text-xs transition-colors duration-300" :class="currentTheme.colors.textMuted">
-              {{ detectedLabel }}
-            </p>
-            <button
-              v-if="hasInput"
-              class="px-2.5 py-1 rounded-lg text-xs font-medium transition-all duration-200 flex-shrink-0"
-              :class="ghostBtn"
-              @click="clearAll"
-            >Clear</button>
-          </div>
-
-          <p
-            v-if="error"
-            class="text-xs px-3 py-2 rounded-lg transition-colors duration-300"
-            :class="isDarkTheme ? 'bg-red-900/40 text-red-300' : 'bg-red-50 text-red-700 border border-red-200'"
-          >{{ error }}</p>
-
-          <div
-            v-if="!hasInput && !error"
-            class="flex flex-col items-center justify-center gap-2 py-8 transition-colors duration-300"
-            :class="currentTheme.colors.textMuted"
-          >
-            <svg class="w-10 h-10 opacity-30" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
-                d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
-            <p class="text-xs">Enter a Unix timestamp or date to convert</p>
-          </div>
-
-          <!-- Output rows -->
-          <div v-if="isValid && converted" class="flex flex-col gap-2">
-            <button
-              v-for="row in outputRows"
-              :key="row.label"
-              class="flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl transition-all duration-200 group text-left"
-              :class="isDarkTheme ? 'bg-white/5 hover:bg-white/10' : 'bg-black/[0.03] hover:bg-black/[0.06]'"
-              @click="copyValue(row.value, row.label)"
-            >
-              <span class="flex flex-col items-start min-w-0">
-                <span
-                  class="text-[10px] font-semibold uppercase tracking-wide transition-colors duration-300"
-                  :class="currentTheme.colors.textMuted"
-                >{{ row.label }}</span>
-                <span
-                  class="font-mono text-sm tabular-nums break-all transition-colors duration-300"
-                  :class="currentTheme.colors.textPrimary"
-                >{{ row.value }}</span>
-              </span>
-              <svg
-                v-if="!hasCopied || copiedLabel !== row.label"
-                class="w-4 h-4 flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity duration-200"
-                :class="currentTheme.colors.textMuted"
-                fill="none" viewBox="0 0 24 24" stroke="currentColor"
-              >
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                  d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
-              </svg>
-              <svg v-else class="w-4 h-4 flex-shrink-0 text-green-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
-              </svg>
-            </button>
-          </div>
-        </div>
-
       </div>
     </div>
   </div>

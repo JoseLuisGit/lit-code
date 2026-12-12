@@ -13,13 +13,12 @@ const props = defineProps<Props>()
 
 const isDark = computed(() => props.theme.name === 'dark' || props.theme.name === 'midnight')
 
-const { parsedData, errorMessage, setJsonText } = useJsonValidator(props.jsonText)
+const { parsedData, errorMessage, isValid, setJsonText } = useJsonValidator(props.jsonText)
 
 watch(() => props.jsonText, (newValue) => {
   setJsonText(newValue)
 })
 
-const hasData = computed(() => parsedData.value !== null)
 const hasError = computed(() => errorMessage.value !== null)
 const isEmpty = computed(() => !props.jsonText.trim())
 
@@ -71,7 +70,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
           : 'flex flex-col h-full'"
       >
     <!-- Header -->
-    <div class="mb-4 flex items-center justify-between flex-wrap gap-2">
+    <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
       <div class="flex items-center gap-2">
         <div
           class="w-8 h-8 rounded-lg flex items-center justify-center transition-colors duration-300"
@@ -85,11 +84,11 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
         <h2
           class="text-lg font-semibold transition-colors duration-300"
           :class="theme.colors.textPrimary"
-        >Visualizador</h2>
+        >JSON tree</h2>
       </div>
 
       <!-- Controls -->
-      <div v-if="hasData" class="flex items-center gap-1.5">
+      <div v-if="isValid" class="flex items-center gap-1.5">
         <!-- View controls group -->
         <div
           class="flex items-center gap-0.5 p-1 rounded-lg transition-colors duration-300"
@@ -100,8 +99,8 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
             :class="isDark
               ? 'text-slate-300 hover:text-white hover:bg-slate-600'
               : 'text-gray-600 hover:text-gray-900 hover:bg-white'"
-            title="Expandir todo"
-            aria-label="Expandir todos los nodos"
+            title="Expand all"
+            aria-label="Expand all nodes"
             @click="expandAll"
           >
             <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
@@ -113,8 +112,8 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
             :class="isDark
               ? 'text-slate-300 hover:text-white hover:bg-slate-600'
               : 'text-gray-600 hover:text-gray-900 hover:bg-white'"
-            title="Colapsar todo"
-            aria-label="Colapsar todos los nodos"
+            title="Collapse all"
+            aria-label="Collapse all nodes"
             @click="collapseAll"
           >
             <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
@@ -126,8 +125,8 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
             :class="isDark
               ? 'text-slate-300 hover:text-white hover:bg-slate-600'
               : 'text-gray-600 hover:text-gray-900 hover:bg-white'"
-            title="Restablecer vista"
-            aria-label="Restablecer vista por defecto"
+            title="Reset tree view"
+            aria-label="Reset tree view"
             @click="resetView"
           >
             <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
@@ -143,8 +142,8 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
           :class="isDark
             ? 'text-slate-300 bg-slate-700 hover:bg-slate-600 focus:ring-slate-500'
             : 'text-gray-600 bg-gray-100 hover:bg-gray-200 focus:ring-gray-300'"
-          :title="isFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'"
-          :aria-label="isFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'"
+          :title="isFullscreen ? 'Exit full screen' : 'Full screen'"
+          :aria-label="isFullscreen ? 'Exit full screen' : 'Full screen'"
         >
           <svg v-if="!isFullscreen" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
@@ -185,7 +184,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
             <p
               class="font-semibold"
               :class="isDark ? 'text-red-300' : 'text-red-800'"
-            >Error de sintaxis JSON</p>
+            >JSON syntax error</p>
             <p
               class="text-sm mt-1 break-words"
               :class="isDark ? 'text-red-400' : 'text-red-600'"
@@ -211,17 +210,17 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
         <p
           class="text-lg font-medium mb-1 transition-colors duration-300"
           :class="isDark ? 'text-slate-300' : 'text-gray-700'"
-        >Sin datos JSON</p>
+        >No JSON data</p>
         <p
           class="text-sm text-center max-w-xs transition-colors duration-300"
           :class="isDark ? 'text-slate-500' : 'text-gray-500'"
         >
-          Ingresa o pega JSON válido en el panel de entrada para visualizar su estructura
+          Paste JSON to see the tree.
         </p>
       </div>
 
       <!-- Data Display -->
-      <div v-else-if="hasData" class="p-4 animate-fade-in">
+      <div v-else-if="isValid" class="p-4 animate-fade-in">
         <JsonNode
           :key="viewerKey"
           :data="parsedData"
